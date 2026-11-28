@@ -30,3 +30,7 @@ Long:
 ## 2026-11-22
 - Array-core UVM passed seven D5 single-tile cases and a rerun with a bubble and a stall (91 rows total). The consumer samples each row 25 enabled edges after acceptance on the 12×12 array. The scoreboard tracks accepted rows and checks scalar valid separately. See `tb/README.md` for the weight, feed, and drain schedule.
 - A temporary skew RTL change that advanced row 1 one edge early failed the same test with accumulator mismatches. Added `systolic_array` to TBS.
+
+## 2026-11-28
+- Datapath uses native array-width BRAM words and one command per K-tile pass, with N tiles outside the K loop. The layout and command contract for the host and `tile_ctrl` are in `docs/datapath.md`.
+- With testbench-issued commands, all 23 layer vectors passed. The test checked final INT32 accumulations, 453 packed Y words, and 1855 core stall cycles. Added `datapath` to TBS. The M2 gate still requires the same run with the real `tile_ctrl`.
