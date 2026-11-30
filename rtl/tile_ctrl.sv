@@ -27,7 +27,54 @@
 //     wait for the drain, swap
 //     stream all M rows of X slice kt through the array
 
+//               ┌──────────── tile_ctrl   ────────────┐
+//  start, cfg ─►│ IDLE → LOAD → WAIT → STREAM ─┐      │──► w_rd_en/addr  → W bram ─► w_in
+//               │          ▲                    │     │──► w_load, w_swap, mul_en  → array
+//               │          └── next tile ───────┘     │──► x_rd_en/addr  → X bram ─► skew_buf
+//               │                     └─► FINISH      │──► feed_* tag (aligned with X data)
+//  en ─────────►│  drain_cnt, rows_expected/done      │
+//  y_row_done ─►│                                     │──► busy, done
+//               └─────────────────────────────────────┘
 
+
+// Job: compute Y = X * W + bias, one 12x12 weight tile at a time.
+//      X rows stream through the array, the weights sit still in the PEs.
+
+// CONFIG (latched when start is high in IDLE)
+//   m_last  = M - 1          (rows of X, streamed, never tiled)
+//   kt_last = KT - 1         (KT = ceil(K / 12), set by firmware)
+//   nt_last = NT - 1         (NT = ceil(N / 12), set by firmware)
+//   start at tile (nt=0, kt=0), point at the first weight tile, go to LOAD
+
+// LOAD  (12 cycles, ignores en)
+//   read one weight word per cycle, bottom row first (r = 11 down to 0)
+//   each word shifts into the shadow registers one cycle later (w_load)
+//   active weights are untouched, so the previous tile can still be running
+//   after the last read, go to WAIT
+
+// WAIT
+//   stay until BOTH are true:
+//     drain_cnt == 0   (the previous tile has fully left the array)
+//     w_load == 0      (the last weight row has landed in the shadows)
+//   then pulse w_swap (shadow -> active in every PE at once),
+//   reset m to 0, point X, Y and accum addresses at row 0, go to STREAM
+
+// STREAM  (one X row per cycle, only when en is high)
+//   read X word at x_addr, tag it:
+//     first = (kt == 0)        start this accumulator row from 0
+//     last  = (kt == kt_last)  sum is complete, emit it
+//   step the addresses: x_addr += KT, y_addr += NT, acc_addr += 1, m += 1
+//   if this was the last K tile, count the row in rows_expected
+//   on the last row of the tile:
+//     start drain_cnt at ROWS + COLS
+//     if this was the last tile: go to FINISH
+//     otherwise advance the loops: kt++ first,
+//       and when kt wraps: kt = 0, nt++, bias address++
+//     weight pointer += 12, back to LOAD
+
+// FINISH
+//   wait until rows_done == rows_expected (every Y row actually written)
+//   then busy = 0, done = 1, back to IDLE
 module tile_ctrl
 #(
   parameter int ROWS = dnn_pkg::ROWS,
