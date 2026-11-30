@@ -1,2 +1,6 @@
 # Tests that `make sim TB=tile_ctrl` runs: one "<uvm_test_name> <seed>" per line.
-# Add this env to TBS in the Makefile once its first test passes.
+tile_ctrl_directed_test 1
+tile_ctrl_random_test 1
+tile_ctrl_random_test 7
+tile_ctrl_random_test 1234
+tile_ctrl_stall_test 3
