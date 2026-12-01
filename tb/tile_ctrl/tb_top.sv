@@ -9,41 +9,43 @@ module tb_top;
   logic clk = 1'b0;
   always #5 clk = ~clk;
 
-  tile_ctrl_if #(.COLS(COLS), .DIM_W(DIM_W), .BUF_AW(BUF_AW), .ACC_AW(ACC_AW)) vif (clk);
+  tile_ctrl_if #(.DIM_W(DIM_W), .ADDR_W(ADDR_W), .ACC_DEPTH(ACC_DEPTH), .COLS(COLS)) vif (clk);
 
-  tile_ctrl #(.ROWS(ROWS), .COLS(COLS), .DIM_W(DIM_W), .BUF_AW(BUF_AW), .ACC_AW(ACC_AW)) dut (
+  tile_ctrl #(.ROWS(ROWS), .COLS(COLS), .DIM_W(DIM_W), .ADDR_W(ADDR_W), .ACC_DEPTH(ACC_DEPTH)) dut (
     .clk           (clk),
     .rst_n         (vif.rst_n),
     .start         (vif.start),
     .cfg_m         (vif.cfg_m),
     .cfg_kt        (vif.cfg_kt),
     .cfg_nt        (vif.cfg_nt),
+    .cfg_n         (vif.cfg_n),
     .cfg_x_base    (vif.cfg_x_base),
     .cfg_w_base    (vif.cfg_w_base),
     .cfg_b_base    (vif.cfg_b_base),
     .cfg_y_base    (vif.cfg_y_base),
-    .cfg_acc_base  (vif.cfg_acc_base),
-    .cfg_col_mask  (vif.cfg_col_mask),
+    .cfg_scale     (vif.cfg_scale),
+    .cfg_shift     (vif.cfg_shift),
+    .cfg_relu      (vif.cfg_relu),
     .busy          (vif.busy),
     .done          (vif.done),
-    .en            (vif.en),
-    .w_rd_en       (vif.w_rd_en),
-    .w_rd_addr     (vif.w_rd_addr),
-    .w_load        (vif.w_load),
-    .w_swap        (vif.w_swap),
-    .mul_en        (vif.mul_en),
-    .x_rd_en       (vif.x_rd_en),
-    .x_rd_addr     (vif.x_rd_addr),
-    .feed_valid    (vif.feed_valid),
-    .feed_first    (vif.feed_first),
-    .feed_last     (vif.feed_last),
-    .feed_acc_addr (vif.feed_acc_addr),
-    .feed_b_addr   (vif.feed_b_addr),
-    .feed_y_addr   (vif.feed_y_addr),
-    .y_row_done    (vif.y_row_done)
+    .cmd_valid     (vif.cmd_valid),
+    .cmd_ready     (vif.cmd_ready),
+    .cmd_x_base    (vif.cmd_x_base),
+    .cmd_w_base    (vif.cmd_w_base),
+    .cmd_bias_addr (vif.cmd_bias_addr),
+    .cmd_y_base    (vif.cmd_y_base),
+    .cmd_y_stride  (vif.cmd_y_stride),
+    .cmd_m         (vif.cmd_m),
+    .cmd_n         (vif.cmd_n),
+    .cmd_first_k   (vif.cmd_first_k),
+    .cmd_last_k    (vif.cmd_last_k),
+    .cmd_scale     (vif.cmd_scale),
+    .cmd_shift     (vif.cmd_shift),
+    .cmd_relu      (vif.cmd_relu),
+    .dp_done       (vif.dp_done)
   );
 
-  bind tile_ctrl tile_ctrl_sva #(.COLS(COLS), .BUF_AW(BUF_AW), .ACC_AW(ACC_AW), .DRAIN_W(DRAIN_W)) u_sva (.*);
+  bind tile_ctrl tile_ctrl_sva #(.COLS(COLS), .ADDR_W(ADDR_W), .M_W(M_W), .N_W(N_W)) u_sva (.*);
 
   // Reset is released on a falling edge so it never races the DUT's rising edge.
   initial begin
@@ -53,7 +55,7 @@ module tb_top;
   end
 
   initial begin
-    uvm_config_db#(virtual tile_ctrl_if #(COLS, DIM_W, BUF_AW, ACC_AW))::set(null, "*", "vif", vif);
+    uvm_config_db#(vif_t)::set(null, "*", "vif", vif);
     run_test();
   end
 endmodule : tb_top

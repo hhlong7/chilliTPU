@@ -3,4 +3,4 @@ tile_ctrl_directed_test 1
 tile_ctrl_random_test 1
 tile_ctrl_random_test 7
 tile_ctrl_random_test 1234
-tile_ctrl_stall_test 3
+tile_ctrl_backpressure_test 3
