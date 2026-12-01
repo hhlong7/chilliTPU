@@ -26,3 +26,11 @@ Long:
   - Rule now written in both file headers: skew_buf delays row r by r+1 advances; deskew_buf delays column c by COLS-c advances. Every lane is a plain delay line, no special-case lane.
   - Why the module tests passed: the scoreboards copied the RTL structure, so they predicted the same wrong delays. Both scoreboards are now spec-level (a history of accepted bundles, row r = bundle from r+1 advances ago), and the old RTL fails them on the first bundle. Lesson: a scoreboard should model the spec, not mirror the RTL.
   - skew_buf and deskew_buf added to TBS.
+
+## 2026-11-22
+- Array-core UVM passed seven D5 single-tile cases and a rerun with a bubble and a stall (91 rows total). The consumer samples each row 25 enabled edges after acceptance on the 12×12 array. The scoreboard tracks accepted rows and checks scalar valid separately. See `tb/README.md` for the weight, feed, and drain schedule.
+- A temporary skew RTL change that advanced row 1 one edge early failed the same test with accumulator mismatches. Added `systolic_array` to TBS.
+
+## 2026-11-28
+- Datapath uses native array-width BRAM words and one command per K-tile pass, with N tiles outside the K loop. The layout and command contract for the host and `tile_ctrl` are in `docs/datapath.md`.
+- With testbench-issued commands, all 23 layer vectors passed. The test checked final INT32 accumulations, 453 packed Y words, and 1855 core stall cycles. Added `datapath` to TBS. The M2 gate still requires the same run with the real `tile_ctrl`.

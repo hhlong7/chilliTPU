@@ -1,0 +1,13 @@
+rtl/pkg/dnn_pkg.sv
+rtl/bram_sdp.sv
+rtl/skew_buf.sv
+rtl/pe.sv
+rtl/systolic_array.sv
+rtl/deskew_buf.sv
+rtl/accum_mem.sv
+rtl/out_stage.sv
+rtl/datapath.sv
+tb/common/tb_common_pkg.sv
+tb/datapath/datapath_if.sv
+tb/datapath/datapath_pkg.sv
+tb/datapath/tb_top.sv

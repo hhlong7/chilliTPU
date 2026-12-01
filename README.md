@@ -4,6 +4,7 @@ Multi-tenant INT8 systolic array accelerator with a dynamic partition controller
 CPE 5350 final project.
 
 - **Plan, schedule, and task list:** [PROJECT_PLAN.md](PROJECT_PLAN.md)
+- **Datapath memory layout and controller interface:** [docs/datapath.md](docs/datapath.md)
 - **Original brief:** [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md)
 - **Decisions and results:** [results/log.md](results/log.md)
 
