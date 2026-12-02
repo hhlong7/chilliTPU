@@ -37,7 +37,7 @@ Writes occur at the rising edge. The synchronous Y read returns `y_rd_valid`
 and `y_rd_data` after the edge that samples `y_rd_en`. The Y packer owns the Y
 write port during a command. Out-of-range addresses and address overflow are
 caller errors. Choose depths and bases that fit the layer and never exceed
-`ACC_DEPTH` matrix rows. Default depth is 4096 words per external buffer and
+`ACC_DEPTH` matrix rows. Default depth is 4096 words for the X, W and Y buffers, `BIAS_DEPTH` = 512 words for the bias buffer (bias addresses use the low bits), and
 1024 accumulator rows.
 
 ## Controller commands

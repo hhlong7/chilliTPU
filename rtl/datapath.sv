@@ -7,6 +7,11 @@ module datapath #(
   parameter int MEM_DEPTH = 4096,
   parameter int ACC_DEPTH = 1024,
   parameter int ADDR_W = $clog2(MEM_DEPTH > 1 ? MEM_DEPTH : 2),
+  // Bias words are 384 bits wide but a layer only needs NT of them, so the bias
+  // buffer is much shallower than the others (512 x 384 bits fills one row of
+  // block RAMs; 4096 deep would take eight). Bias addresses use the low bits.
+  parameter int BIAS_DEPTH = 512,
+  localparam int BIAS_AW = $clog2(BIAS_DEPTH > 1 ? BIAS_DEPTH : 2),
   localparam int DATA_W = dnn_pkg::DATA_W,
   localparam int BIAS_W = dnn_pkg::BIAS_W,
   localparam int M_W = $clog2(ACC_DEPTH+1),
@@ -109,10 +114,10 @@ module datapath #(
     .clk, .rst_n, .wr_en(cmd_ready && w_wr_en), .wr_addr(w_wr_addr), .wr_data(w_wr_data),
     .rd_en(w_read), .rd_addr(w_read_addr), .rd_data(w_read_data), .rd_valid(w_read_valid)
   );
-  bram_sdp #(.DATA_W(COLS*BIAS_W), .DEPTH(MEM_DEPTH), .ADDR_W(ADDR_W)) bias_mem (
-    .clk, .rst_n, .wr_en(cmd_ready && bias_wr_en), .wr_addr(bias_wr_addr),
+  bram_sdp #(.DATA_W(COLS*BIAS_W), .DEPTH(BIAS_DEPTH), .ADDR_W(BIAS_AW)) bias_mem (
+    .clk, .rst_n, .wr_en(cmd_ready && bias_wr_en), .wr_addr(bias_wr_addr[BIAS_AW-1:0]),
     .wr_data(bias_wr_data), .rd_en(cmd_valid && cmd_ready && cmd_last_k),
-    .rd_addr(cmd_bias_addr), .rd_data(bias_read_data), .rd_valid(bias_read_valid)
+    .rd_addr(cmd_bias_addr[BIAS_AW-1:0]), .rd_data(bias_read_data), .rd_valid(bias_read_valid)
   );
   bram_sdp #(.DATA_W(COLS*DATA_W), .DEPTH(MEM_DEPTH), .ADDR_W(ADDR_W)) y_mem (
     .clk, .rst_n, .wr_en(store_row || (cmd_ready && y_wr_en)),
