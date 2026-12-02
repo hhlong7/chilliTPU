@@ -1,0 +1,139 @@
+{
+  "model": "lenet5",
+  "format_version": 2,
+  "weight_layout": "KN",
+  "input_step": 0.007874015748031496,
+  "layers": [
+    {
+      "name": "conv1",
+      "kind": "conv2d",
+      "input_step": 0.007874015748031496,
+      "weight_step": 0.0034889048478734773,
+      "output_step": 0.02516797959335207,
+      "scale": 36626,
+      "shift": 25,
+      "real_multiplier": 0.001091533454786956,
+      "multiplier_error": 6.404984772591382e-09,
+      "relu": true,
+      "kernel": [
+        5,
+        5
+      ],
+      "stride": 1,
+      "padding": 0,
+      "pool": 2,
+      "weight_shape": [
+        25,
+        6
+      ],
+      "bias_shape": [
+        6
+      ],
+      "weight_file": "layer_00_weight.hex",
+      "bias_file": "layer_00_bias.hex"
+    },
+    {
+      "name": "conv2",
+      "kind": "conv2d",
+      "input_step": 0.02516797959335207,
+      "weight_step": 0.0023439474931852087,
+      "output_step": 0.08144970390740341,
+      "scale": 48606,
+      "shift": 26,
+      "real_multiplier": 0.0007242803822029845,
+      "multiplier_error": 5.458785174643037e-09,
+      "relu": true,
+      "kernel": [
+        5,
+        5
+      ],
+      "stride": 1,
+      "padding": 0,
+      "pool": 2,
+      "weight_shape": [
+        150,
+        16
+      ],
+      "bias_shape": [
+        16
+      ],
+      "weight_file": "layer_01_weight.hex",
+      "bias_file": "layer_01_bias.hex"
+    },
+    {
+      "name": "fc1",
+      "kind": "linear",
+      "input_step": 0.08144970390740341,
+      "weight_step": 0.0025215780171822374,
+      "output_step": 0.17175803597517839,
+      "scale": 40123,
+      "shift": 25,
+      "real_multiplier": 0.0011957622926509906,
+      "multiplier_error": -3.7114894916104313e-09,
+      "relu": true,
+      "kernel": null,
+      "stride": 1,
+      "padding": 0,
+      "pool": 0,
+      "weight_shape": [
+        256,
+        120
+      ],
+      "bias_shape": [
+        120
+      ],
+      "weight_file": "layer_02_weight.hex",
+      "bias_file": "layer_02_bias.hex"
+    },
+    {
+      "name": "fc2",
+      "kind": "linear",
+      "input_step": 0.17175803597517839,
+      "weight_step": 0.0022455512538669615,
+      "output_step": 0.1590751587875246,
+      "scale": 40678,
+      "shift": 24,
+      "real_multiplier": 0.0024245864406833846,
+      "multiplier_error": 1.129948995525279e-08,
+      "relu": true,
+      "kernel": null,
+      "stride": 1,
+      "padding": 0,
+      "pool": 0,
+      "weight_shape": [
+        120,
+        84
+      ],
+      "bias_shape": [
+        84
+      ],
+      "weight_file": "layer_03_weight.hex",
+      "bias_file": "layer_03_bias.hex"
+    },
+    {
+      "name": "fc3",
+      "kind": "linear",
+      "input_step": 0.1590751587875246,
+      "weight_step": 0.0020405323955956407,
+      "output_step": 0.1561306480347641,
+      "scale": 34880,
+      "shift": 24,
+      "real_multiplier": 0.002079015356217502,
+      "multiplier_error": -5.346451877139696e-09,
+      "relu": false,
+      "kernel": null,
+      "stride": 1,
+      "padding": 0,
+      "pool": 0,
+      "weight_shape": [
+        84,
+        10
+      ],
+      "bias_shape": [
+        10
+      ],
+      "weight_file": "layer_04_weight.hex",
+      "bias_file": "layer_04_bias.hex"
+    }
+  ]
+}

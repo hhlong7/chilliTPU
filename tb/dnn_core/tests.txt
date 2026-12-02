@@ -1,0 +1,4 @@
+# Tests that `make sim TB=dnn_core` runs: one "<uvm_test_name> <seed>" per line.
+dnn_core_layer_test 1
+dnn_core_layer_test 7
+dnn_core_net_test 1

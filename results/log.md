@@ -34,3 +34,15 @@ Long:
 ## 2026-11-28
 - Datapath uses native array-width BRAM words and one command per K-tile pass, with N tiles outside the K loop. The layout and command contract for the host and `tile_ctrl` are in `docs/datapath.md`.
 - With testbench-issued commands, all 23 layer vectors passed. The test checked final INT32 accumulations, 453 packed Y words, and 1855 core stall cycles. Added `datapath` to TBS. The M2 gate still requires the same run with the real `tile_ctrl`.
+
+## 2026-12-01
+- Merged #20 (golden tiled_matmul), #21 (datapath + vector envs) and #23 (tile_ctrl).
+- tile_ctrl reworked into the layer sequencer for the datapath: it walks the D3 loops and sends one command per (nt, kt) pass, waiting for the datapath's done. The X layout is the datapath's, `x_base + kt*M + m` (the spec never fixed X order). The earlier tile_ctrl that ran the weight load and overlapped it with the drain is kept on `hhlong7/tile-ctrl-overlap` for the M4 shadow-weight improvement.
+- First run of the real quantized LeNet-5 layers through the RTL datapath: all 5 layers bit exact. It needed the datapath testbench's ACC_DEPTH raised from 256 to 1024 (cmd_m was 9 bits, so conv1's M = 576 wrapped to 64); the RTL default was already 1024.
+- Decision (batch size): network cases run at **batch 1** for M2/M3. Batch 4 makes conv1 M = 2304 and X = KT x M = 6912 words, over the 1024 accumulator rows and the 4096-word X buffer. Larger batches need the firmware to split M into chunks of at most 1024 rows (and KT x M <= 4096 X words), one tile_ctrl run per chunk. To confirm with the group.
+- `sw/fixtures/lenet5/` holds a frozen copy of the quantized LeNet-5 (the 98.46% model) and 4 test images, so `make vectors` builds `vectors/net_lenet5` (batch 1) without PyTorch. `make sim` now rebuilds the vectors when they are missing or stale.
+- datapath: new `BIAS_DEPTH` parameter (default 512, bias addresses use the low bits). A 384-bit x 4096 bias buffer would have taken about 48 of the 140 BRAM36 (ESTIMATE, not synthesized); 512 deep is one row of block RAMs.
+- **M2 gate passed in simulation.** `rtl/dnn_core.sv` = tile_ctrl + datapath, with host buffer access ignored while busy and a `cycles` counter (start to done). `tb/dnn_core`: 23 layer cases (2 seeds) and the 5 LeNet layers, bit exact, with tile_ctrl issuing every command, random buffer bases, and stray host writes, reads and start pulses during every layer.
+- `results/cyclemodel.md` written (M1 gate): shared feed 0.64-0.75x of sequential, per-partition feed 1.07-1.13x (ESTIMATES). Proposes per-partition feed injection as the headline improvement; the group still has to confirm.
+- out_stage env added to TBS (it already passed).
+- LeNet-5 per layer through dnn_core (RTL simulation cycles, batch 1, start to done): conv1 4742, conv2 3432, fc1 9780, fc2 3150, fc3 318; 21,422 in total. fc1 (M = 1, 220 passes) is about 44 cycles per pass, almost all weight load and drain, which is the case the shadow-weight overlap would help most.

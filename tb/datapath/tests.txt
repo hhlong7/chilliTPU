@@ -1,2 +1,3 @@
 # <uvm_test_name> <seed>
 datapath_vector_test 1
+datapath_net_test 1

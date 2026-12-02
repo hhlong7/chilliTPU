@@ -4,6 +4,7 @@ module tb_top;
 
   import uvm_pkg::*;
   import datapath_pkg::*;
+  import datapath_geom_pkg::*;
 
   logic clk = 0;
   always #5 clk = ~clk;
