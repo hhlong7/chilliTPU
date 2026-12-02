@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import analyze
+import spec
 
 REPO = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("gen_regs", REPO / "scripts" / "gen_regs.py")
@@ -70,6 +71,20 @@ class TestGenRegs(unittest.TestCase):
 
     def test_real_regmap_is_valid(self):
         self.assertEqual(gen_regs.main(["--check"]), 0)
+
+    def test_real_regmap_fits_the_core(self):
+        """Register fields must match the dnn_core port widths (dnn_pkg / spec.py)."""
+        _, regs = gen_regs.load(REPO / "spec" / "regmap.yaml")
+        width = {f"{r.name}.{f.name}": f.width for r in regs for f in r.fields}
+        self.assertEqual(width["QUANT.SCALE"], spec.SCALE_W)
+        self.assertEqual(width["QUANT.SHIFT"], spec.SHIFT_W)
+        self.assertEqual(width["LAYER_M.VALUE"], (1024).bit_length())      # M_W for ACC_DEPTH = 1024
+        for name in ("BUF_ADDR", "X_BASE", "W_BASE", "BIAS_BASE", "Y_BASE"):
+            self.assertEqual(width[f"{name}.VALUE"], (4096 - 1).bit_length(), name)   # MEM_DEPTH = 4096
+        data = [r for r in regs if r.name.startswith("BUF_DATA")]
+        self.assertEqual(32 * len(data), spec.COLS * spec.BIAS_W)          # widest word: bias
+        self.assertEqual([r.name for r in data], [f"BUF_DATA{i}" for i in range(len(data))])
+        self.assertEqual([r.offset for r in data], [data[0].offset + 4 * i for i in range(len(data))])
 
 
 class TestAnalyze(unittest.TestCase):

@@ -1,34 +1,175 @@
-# Register map and layer descriptor: single source of truth.
+# Register map: single source of truth for the Arm <-> accelerator interface.
 # scripts/gen_regs.py generates rtl/pkg/dnn_regs_pkg.sv, fw/src/dnn_regs.h, sw/py/dnn_regs.py.
+# How to use the registers, and the rules axil_regs must follow: docs/regmap.md.
 #
-# Status: SKELETON. Every register below is a placeholder until the group agrees on it.
+# Status: PROPOSED for M3 (one tenant). Frozen once the group approves the PR.
+#
+# Address plan (12 bits, 4 KB)
+#   0x000  global         INFO (M4 adds the partition mode here)
+#   0x040  buffer window  BUF_ADDR, BUF_CMD
+#   0x080  buffer window  BUF_DATA0..11 (room for 16)
+#   0x100  tenant 0       run control + layer settings = the dnn_core control ports
+#   0x200  free: M4 can put tenant 1 here as a copy of the 0x100 block
 
 meta:
   name: dnn
   data_width: 32
   addr_width: 12
-  version: 0
+  version: 1
 
 registers:
-  - name: CTRL
+  # ---------------------------------------------------------------- global
+  - name: INFO
     offset: 0x000
+    access: ro
+    fields:
+      - {name: VERSION, bits: "7:0", desc: "REGMAP_VERSION; firmware checks it first"}
+      - {name: ROWS, bits: "15:8", desc: "array rows in this bitstream"}
+      - {name: COLS, bits: "23:16", desc: "array columns in this bitstream"}
+
+  # ---------------------------------------------------------------- buffer window
+  - name: BUF_ADDR
+    offset: 0x040
     access: rw
     fields:
-      - {name: START, bits: "0", desc: "write 1 to start the queued layers (self-clearing)"}
-      - {name: SOFT_RESET, bits: "1", desc: "write 1 to reset the accelerator state"}
-      - {name: MODE, bits: "3:2", desc: "0 sequential, 1 equal split (paper), 2 proportional (ours)"}
-  - name: STATUS
-    offset: 0x004
-    access: ro
+      - {name: VALUE, bits: "11:0", desc: "native word address; +1 after every accepted BUF_CMD"}
+  - name: BUF_CMD
+    offset: 0x044
+    access: wo
     fields:
-      - {name: BUSY, bits: "0", desc: "accelerator running"}
-      - {name: DONE, bits: "1", desc: "all queued layers finished"}
-  - name: CYCLES
-    offset: 0x008
-    access: ro
-    fields:
-      - {name: COUNT, bits: "31:0", desc: "cycles since START"}
+      - {name: STORE_X, bits: "0", desc: "X[BUF_ADDR] = BUF_DATA0..2"}
+      - {name: STORE_W, bits: "1", desc: "W[BUF_ADDR] = BUF_DATA0..2"}
+      - {name: STORE_BIAS, bits: "2", desc: "bias[BUF_ADDR] = BUF_DATA0..11"}
+      - {name: STORE_Y, bits: "3", desc: "Y[BUF_ADDR] = BUF_DATA0..2 (clear old results before a test)"}
+      - {name: FETCH_Y, bits: "4", desc: "BUF_DATA0..2 = Y[BUF_ADDR]"}
 
-# TODO: layer queue / descriptor (M, K, N, buffer bases, bias, scale, shift, relu, tenant id),
-#       per-tenant done flags and cycle counters, overflow flags.
-layer_descriptor: {}
+  # One native word, lane 0 in the low bits. X, W and Y use 0..2 (12 x INT8), bias uses 0..11.
+  - name: BUF_DATA0
+    offset: 0x080
+    access: rw
+    fields:
+      - {name: VALUE, bits: "31:0", desc: "native word bits 31:0"}
+  - name: BUF_DATA1
+    offset: 0x084
+    access: rw
+    fields:
+      - {name: VALUE, bits: "31:0", desc: "native word bits 63:32"}
+  - name: BUF_DATA2
+    offset: 0x088
+    access: rw
+    fields:
+      - {name: VALUE, bits: "31:0", desc: "native word bits 95:64"}
+  - name: BUF_DATA3
+    offset: 0x08C
+    access: rw
+    fields:
+      - {name: VALUE, bits: "31:0", desc: "native word bits 127:96"}
+  - name: BUF_DATA4
+    offset: 0x090
+    access: rw
+    fields:
+      - {name: VALUE, bits: "31:0", desc: "native word bits 159:128"}
+  - name: BUF_DATA5
+    offset: 0x094
+    access: rw
+    fields:
+      - {name: VALUE, bits: "31:0", desc: "native word bits 191:160"}
+  - name: BUF_DATA6
+    offset: 0x098
+    access: rw
+    fields:
+      - {name: VALUE, bits: "31:0", desc: "native word bits 223:192"}
+  - name: BUF_DATA7
+    offset: 0x09C
+    access: rw
+    fields:
+      - {name: VALUE, bits: "31:0", desc: "native word bits 255:224"}
+  - name: BUF_DATA8
+    offset: 0x0A0
+    access: rw
+    fields:
+      - {name: VALUE, bits: "31:0", desc: "native word bits 287:256"}
+  - name: BUF_DATA9
+    offset: 0x0A4
+    access: rw
+    fields:
+      - {name: VALUE, bits: "31:0", desc: "native word bits 319:288"}
+  - name: BUF_DATA10
+    offset: 0x0A8
+    access: rw
+    fields:
+      - {name: VALUE, bits: "31:0", desc: "native word bits 351:320"}
+  - name: BUF_DATA11
+    offset: 0x0AC
+    access: rw
+    fields:
+      - {name: VALUE, bits: "31:0", desc: "native word bits 383:352"}
+
+  # ---------------------------------------------------------------- tenant 0: run control
+  - name: CTRL
+    offset: 0x100
+    access: wo
+    fields:
+      - {name: START, bits: "0", desc: "write 1: run the layer in the settings below; ignored while BUSY"}
+      - {name: OVF_CLR, bits: "1", desc: "write 1: clear STATUS.OVF"}
+  - name: STATUS
+    offset: 0x104
+    access: ro
+    fields:
+      - {name: BUSY, bits: "0", desc: "layer running; BUF_CMD and START are ignored"}
+      - {name: DONE, bits: "1", desc: "layer finished; stays 1 until the next START"}
+      - {name: OVF, bits: "2", desc: "an INT32 accumulation overflowed; stays 1 until OVF_CLR"}
+  - name: CYCLES
+    offset: 0x108
+    access: ro
+    fields:
+      - {name: COUNT, bits: "31:0", desc: "clock cycles from START to DONE of the last layer"}
+
+  # ---------------------------------------------------------------- tenant 0: layer settings (sampled at START)
+  - name: LAYER_M
+    offset: 0x110
+    access: rw
+    fields:
+      - {name: VALUE, bits: "10:0", desc: "rows of X, 1..1024"}
+  - name: LAYER_KT
+    offset: 0x114
+    access: rw
+    fields:
+      - {name: VALUE, bits: "15:0", desc: "K tiles = ceil(K / ROWS)"}
+  - name: LAYER_NT
+    offset: 0x118
+    access: rw
+    fields:
+      - {name: VALUE, bits: "15:0", desc: "N tiles = ceil(N / COLS)"}
+  - name: LAYER_N
+    offset: 0x11C
+    access: rw
+    fields:
+      - {name: VALUE, bits: "15:0", desc: "real N, not rounded up"}
+  - name: X_BASE
+    offset: 0x120
+    access: rw
+    fields:
+      - {name: VALUE, bits: "11:0", desc: "first X word"}
+  - name: W_BASE
+    offset: 0x124
+    access: rw
+    fields:
+      - {name: VALUE, bits: "11:0", desc: "first W word"}
+  - name: BIAS_BASE
+    offset: 0x128
+    access: rw
+    fields:
+      - {name: VALUE, bits: "11:0", desc: "first bias word, below 512"}
+  - name: Y_BASE
+    offset: 0x12C
+    access: rw
+    fields:
+      - {name: VALUE, bits: "11:0", desc: "first Y word"}
+  - name: QUANT
+    offset: 0x130
+    access: rw
+    fields:
+      - {name: SCALE, bits: "15:0", desc: "requantize scale, unsigned"}
+      - {name: SHIFT, bits: "20:16", desc: "requantize right shift, 0..31"}
+      - {name: RELU, bits: "24", desc: "1 = ReLU on"}
