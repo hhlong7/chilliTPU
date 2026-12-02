@@ -70,26 +70,33 @@ Do not start a milestone's RTL until the previous gate passes. Python and FPGA-p
 - **Gate:** `make sim` prints PASS for the UVM smoke test on a clean clone, in Verilator and in xsim.
 
 ### M1 — Python golden model and cycle model (Week 1)
-- [ ] Freeze the shared spec first (section 5) as a group
-- [ ] `golden.py`: bit-exact matmul, bias, ReLU, requantize, saturation, rounding
-- [ ] `vecgen.py`: `.hex` vectors + expected outputs, including edge cases (section 6)
-- [ ] `cyclemodel.py`: array with partitioning under two feed assumptions
+- [x] Freeze the shared spec first (section 5) as a group (D1-D6 in `results/log.md`)
+- [x] `golden.py`: bit-exact matmul, bias, ReLU, requantize, saturation, rounding
+- [x] `vecgen.py`: `.hex` vectors + expected outputs, including edge cases (section 6)
+- [x] `cyclemodel.py`: array with partitioning under two feed assumptions
   - (A) shared feed port: one tenant's stream on the row wires at a time
   - (B) per-partition feed injection
   - Reports total cycles and column utilization for: sequential, equal split, proportional split
   - Randomized layer mixes and arrival times, fixed seeds
-- [ ] `quantize.py`: INT8 quantization of MNIST-FC and LeNet-5 (needs PyTorch; can finish in Week 2)
+- [x] `quantize.py`: INT8 quantization of MNIST-FC and LeNet-5 (needs PyTorch; can finish in Week 2)
 - **Gate:** `results/cyclemodel.md` states whether the shared feed port caps concurrency gains, and by how much. The group decides the headline improvement from it.
+- **Status (2026-12-01):** written. Shared feed 0.64-0.75x of sequential, per-partition feed 1.07-1.13x (estimates); it proposes per-partition feed injection as the headline. Group to confirm.
 
 ### M2 — Single-tenant core in RTL (Week 2)
-- [ ] `dnn_pkg.sv`, `pe.sv`, `systolic_array.sv`, `skew_buf.sv`, `deskew_buf.sv`, each with its UVM env
-- [ ] `bram_sdp.sv`, `tile_ctrl.sv`, `accum_mem.sv`, `out_stage.sv`, each with its UVM env
-- [ ] Single-tenant datapath UVM env driving the whole datapath from `.hex` vectors
+- [x] `dnn_pkg.sv`, `pe.sv`, `systolic_array.sv`, `skew_buf.sv`, `deskew_buf.sv`, each with its UVM env
+- [x] `bram_sdp.sv`, `tile_ctrl.sv`, `accum_mem.sv`, `out_stage.sv`, each with its UVM env
+- [x] Single-tenant datapath UVM env driving the whole datapath from `.hex` vectors (`tb/datapath`)
+- [x] `dnn_core.sv` (tile_ctrl + datapath) with its UVM env (`tb/dnn_core`)
 - **Gate:** a full layer, including multi-tile (K > ROWS, N > COLS) and edge cases, matches golden bit for bit.
+- **Status (2026-12-01):** passed in simulation. `tb/dnn_core` runs the 23 layer cases and the 5 real LeNet-5 layers (batch 1) bit exact, with tile_ctrl issuing the commands.
 
 ### M3 — Board bring-up (Weeks 2–3)
-- [ ] Week 1: Vivado smoke test (LED + one AXI-Lite register read/write from the Arm core)
-- [ ] `axil_regs.sv` generated from `spec/regmap.yaml`, `dnn_top.sv`
+- [ ] Week 1: Vivado smoke test (LED + one AXI-Lite register read/write from the Arm core) — Andrew
+- [ ] `axil_regs.sv` generated from `spec/regmap.yaml` — Carter
+- [ ] Layer settings in `spec/regmap.yaml`: M, KT, NT, N, X/W/bias/Y bases, scale, shift, relu, start/busy/done, CYCLES (the `dnn_core` config ports)
+- [ ] Host buffer adapter: 32-bit AXI-Lite words <-> native 96/384-bit buffer words (`docs/datapath.md`), written only while `busy = 0`
+- [ ] `dnn_top.sv` = `axil_regs` + buffer adapter + `dnn_core`, with its system env
+- [ ] First Vivado synthesis of `dnn_core`: utilization and timing at 125 MHz
 - [ ] `fpga/build.tcl`: batch-mode block design, synth, impl, bitstream, XSA, reports
 - [ ] Vitis bare-metal app: loads vectors, runs, compares, prints PASS/FAIL + cycle counts over UART (115200)
 - [ ] Fallback if Vitis blocks us: JTAG-to-AXI Master driven from Tcl, plus ILA/VIO
@@ -186,7 +193,9 @@ Write these once and reuse them so 12+ envs fit in the schedule:
 | `systolic_array` | row feed, weight load, column drain | Matmul tile vs golden; partition isolation |
 | `skew_buf` / `deskew_buf` | stream in/out | Per-row/column delay exact; no drop/dup |
 | `bram_sdp` | 2 × bram ports | Read-after-write, simultaneous ports |
-| `tile_ctrl` | layer descriptor in, address out | Address sequence vs Python tiling for non-multiple sizes |
+| `tile_ctrl` | layer config in, datapath model (cmd_ready, done) | Command sequence and addresses vs the D3 spec; handshake holds; narrow last N tile |
+| `datapath` | `.hex` layer vectors | Whole passes vs golden (INT32 rows and Y), including the real LeNet-5 layers |
+| `dnn_core` | host buffer loads + layer config | Whole layers through tile_ctrl + datapath vs golden; host access ignored while busy; cycle counter |
 | `accum_mem` | psum in, result out | INT32 accumulation across K tiles; overflow flag |
 | `out_stage` | acc in, int8 out | Bias/ReLU/rounding/saturation exact |
 | `part_ctrl` | layer queue in, partition map out | No overlap, width ≤ COLS, merge/reassign, gating |

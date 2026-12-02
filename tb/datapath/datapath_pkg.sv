@@ -7,8 +7,8 @@ package datapath_pkg;
   import uvm_pkg::*;
   import dnn_pkg::*;
   import tb_common_pkg::hex_vector_reader;
+  import datapath_geom_pkg::*;
 
-  localparam int MEM_DEPTH = 4096, ACC_DEPTH = 256;
   localparam int ADDR_W = $clog2(MEM_DEPTH);
   localparam int M_W = $clog2(ACC_DEPTH+1), N_W = $clog2(COLS+1);
   localparam int BEATS = (COLS + OUT_LANES - 1)/OUT_LANES;
@@ -87,7 +87,8 @@ package datapath_pkg;
     virtual datapath_if vif;
     datapath_scoreboard scoreboard;
     string vector_root = "vectors/layer";
-    int seed, cases;
+    string probe_case = "one_tile";       // a case that must exist under vector_root
+    int seed, cases, expected_cases = 23;
     `uvm_component_utils(datapath_vector_test)
 
     function new(string name, uvm_component parent);
@@ -252,13 +253,18 @@ package datapath_pkg;
       int probe;
       phase.raise_objection(this);
       if (!$value$plusargs("DATAPATH_VECTOR_ROOT=%s", vector_root)) begin
-        probe = $fopen({vector_root, "/one_tile/meta.txt"}, "r");
+        probe = $fopen({vector_root, "/", probe_case, "/meta.txt"}, "r");
         if (probe) $fclose(probe);
         else vector_root = {"../../../", vector_root};
       end
       repeat (2) @(negedge vif.clk);
       vif.rst_n = 1;
+      run_cases();
+      if (scoreboard.stall_cycles == 0) `uvm_error("STALL", "backpressure was never exercised")
+      phase.drop_objection(this);
+    endtask
 
+    virtual task run_cases();
       run_case("one_tile");
       run_case("k_lt_rows_n_lt_cols");
       run_case("extreme_min_min");
@@ -275,8 +281,6 @@ package datapath_pkg;
       run_case("tall_m");
       run_case("fc_like");
       for (int i = 0; i < 8; i++) run_case($sformatf("random_%02d", i));
-      if (scoreboard.stall_cycles == 0) `uvm_error("STALL", "backpressure was never exercised")
-      phase.drop_objection(this);
     endtask
 
     function void report_phase(uvm_phase phase);
@@ -285,8 +289,30 @@ package datapath_pkg;
       server = uvm_report_server::get_server();
       errors = server.get_severity_count(UVM_ERROR) + server.get_severity_count(UVM_FATAL);
       $display("%s datapath.%s seed=%0d cases=%0d Y_words=%0d stalls=%0d errors=%0d",
-               errors == 0 && cases == 23 ? "PASS" : "FAIL", get_type_name(), seed,
+               errors == 0 && cases == expected_cases ? "PASS" : "FAIL", get_type_name(), seed,
                cases, scoreboard.checked_words, scoreboard.stall_cycles, errors);
     endfunction
+  endclass
+
+  // The real quantized LeNet-5 layers (vectors/net_lenet5, batch 1, from sw/fixtures/lenet5
+  // via `make vectors`). Each layer's X is the golden output of the previous layer after
+  // pooling, so this checks every layer of the network bit for bit, one layer at a time.
+  class datapath_net_test extends datapath_vector_test;
+    `uvm_component_utils(datapath_net_test)
+
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+      vector_root = "vectors/net_lenet5";
+      probe_case = "00_conv1";
+      expected_cases = 5;
+    endfunction
+
+    task run_cases();
+      run_case("00_conv1");
+      run_case("01_conv2");
+      run_case("02_fc1");
+      run_case("03_fc2");
+      run_case("04_fc3");
+    endtask
   endclass
 endpackage : datapath_pkg

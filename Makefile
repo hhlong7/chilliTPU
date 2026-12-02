@@ -9,7 +9,7 @@ UVM_HOME  ?= third_party/uvm-core/src
 
 # ---------------------------------------------------------------- testbenches
 # TBS: envs in the regression (`make sim`). Add an env here once its first test passes.
-TBS ?= smoke pe bram_sdp accum_mem skew_buf deskew_buf systolic_array datapath tile_ctrl
+TBS ?= smoke pe bram_sdp accum_mem skew_buf deskew_buf out_stage systolic_array datapath tile_ctrl dnn_core
 # TB: run a single env, e.g. `make sim TB=pe`
 TB  ?=
 ALL_TBS := $(patsubst tb/%/files.f,%,$(wildcard tb/*/files.f))
@@ -31,7 +31,7 @@ LINT_FLAGS ?= -Wall -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM
 
 help:
 	@echo "make hooks            install git hooks (blocks direct pushes to main); run once per clone"
-	@echo "make vectors          generate .hex test vectors (sw/py/vecgen.py)"
+	@echo "make vectors          generate .hex test vectors incl. LeNet layers (make sim does this when needed)"
 	@echo "make regs             generate register files from spec/regmap.yaml"
 	@echo "make train MODEL=m    train + quantize + INT8 accuracy (m = lenet5, mnist-fc, cifar-cnn; needs torch)"
 	@echo "make test-py          run the Python unit tests and cyclemodel self-tests"
@@ -49,8 +49,16 @@ hooks:
 	git config core.hooksPath scripts/hooks
 	@echo "git hooks installed from scripts/hooks"
 
+# LENET: committed quantized LeNet-5 (sw/fixtures/lenet5) -> vectors/net_lenet5, batch 1
+LENET ?= sw/fixtures/lenet5
 vectors:
-	$(PYTHON) sw/py/vecgen.py
+	$(PYTHON) sw/py/vecgen.py --model-dir $(LENET) --images $(LENET)/test_images.npz --n-images 1
+	@touch $(VEC_STAMP)
+
+# `make sim` regenerates the vectors when they are missing or older than their sources.
+VEC_STAMP := vectors/.stamp
+$(VEC_STAMP): sw/py/vecgen.py sw/py/golden.py sw/py/spec.py $(wildcard $(LENET)/*)
+	@$(MAKE) --no-print-directory vectors
 
 regs:
 	$(PYTHON) scripts/gen_regs.py
@@ -74,7 +82,7 @@ build/$(1)/simv: tb/$(1)/files.f $(call tb_srcs,$(1)) $(wildcard tb/common/*)
 endef
 $(foreach t,$(ALL_TBS),$(eval $(call TB_RULE,$(t))))
 
-sim: $(foreach t,$(RUN_TBS),build/$(t)/simv)
+sim: $(VEC_STAMP) $(foreach t,$(RUN_TBS),build/$(t)/simv)
 	@status=0; for t in $(RUN_TBS); do scripts/run_tests.sh $$t build/$$t/simv verilator || status=1; done; \
 	 if [ $$status -eq 0 ]; then echo "== SIM PASS"; else echo "== SIM FAIL"; fi; exit $$status
 

@@ -1,8 +1,14 @@
+// Memory geometry for the datapath testbench, shared by the interface and datapath_pkg so
+// the port widths can never disagree with the DUT (cmd_m is $clog2(ACC_DEPTH+1) bits).
+// ACC_DEPTH matches the RTL default: LeNet conv1 at batch 1 needs M = 576 rows.
+package datapath_geom_pkg;
+  localparam int MEM_DEPTH = 4096;
+  localparam int ACC_DEPTH = 1024;
+endpackage : datapath_geom_pkg
+
 interface datapath_if (input logic clk);
   import dnn_pkg::*;
-  // A smaller memory geometry suffices for the generated layer fixtures.
-  localparam int MEM_DEPTH = 4096;
-  localparam int ACC_DEPTH = 256;
+  import datapath_geom_pkg::*;
   localparam int ADDR_W = $clog2(MEM_DEPTH);
   localparam int M_W = $clog2(ACC_DEPTH+1);
   localparam int N_W = $clog2(COLS+1);
