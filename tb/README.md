@@ -41,15 +41,10 @@ iverilog -g2012 -s tb_systolic_array_directed -o build/systolic_array/directed.v
 vvp build/systolic_array/directed.vvp
 ```
 
-A second standalone test runs two tenants on one 12x12 array cut into four slices,
-each tenant with its own weights, inputs, start time and stalls, at every split of
-the slices. It uses Verilator:
-
-```bash
-verilator --binary --timing --assert -Wno-fatal -Wno-lint -Wno-style --top-module tb_two_tenant \
-  -Mdir build/two_tenant rtl/pkg/dnn_pkg.sv rtl/pe.sv rtl/systolic_array.sv \
-  tb/systolic_array/tb_two_tenant.sv && build/two_tenant/Vtb_two_tenant
-```
+`tb/two_tenant/` runs two tenants on one 12x12 array cut into four slices, each tenant
+with its own weights, inputs, start time and stalls, at every split of the slices. It
+is plain SystemVerilog, not UVM, but `make sim` runs it like the others
+(`make sim TB=two_tenant`).
 
 Each test must print exactly one `PASS <tb>.<test> seed=<s>` or `FAIL ...` line.
 

@@ -1,10 +1,7 @@
-// Two tenants on one array, each with its own weights, inputs, start time and stalls.
-// Add +SEED=<n> to the run command for other random data.
-// From the repo root (Bash):
-//   $ verilator --binary --timing --assert -Wno-fatal -Wno-lint -Wno-style --top-module tb_two_tenant \
-//     -Mdir build/two_tenant rtl/pkg/dnn_pkg.sv rtl/pe.sv rtl/systolic_array.sv \
-//     tb/systolic_array/tb_two_tenant.sv && build/two_tenant/Vtb_two_tenant
-module tb_two_tenant;
+// Two tenants on one systolic_array cut into four slices, each with its own weights,
+// inputs, start time and stalls, at every split of the slices. Plain SystemVerilog, no UVM.
+//   make sim TB=two_tenant
+module tb_top;
   timeunit 1ns;
   timeprecision 1ps;
 
@@ -110,7 +107,7 @@ module tb_two_tenant;
           run_tenant(1, split, SLICES-split);
         join
       end
-    $display("PASS systolic_array.two_tenant seed=%0d rounds=%0d checks=%0d", seed, ROUNDS, checks);
+    $display("PASS two_tenant.two_tenant_test seed=%0d rounds=%0d checks=%0d", seed, ROUNDS, checks);
     $finish;
   end
 
@@ -118,4 +115,4 @@ module tb_two_tenant;
     #100ms;
     $fatal(1, "test timed out");
   end
-endmodule : tb_two_tenant
+endmodule : tb_top

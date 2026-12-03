@@ -9,14 +9,15 @@ UVM_HOME  ?= third_party/uvm-core/src
 
 # ---------------------------------------------------------------- testbenches
 # TBS: envs in the regression (`make sim`). Add an env here once its first test passes.
-TBS ?= smoke pe bram_sdp accum_mem skew_buf deskew_buf out_stage systolic_array datapath tile_ctrl dnn_core
+TBS ?= smoke pe bram_sdp accum_mem skew_buf deskew_buf out_stage systolic_array two_tenant datapath tile_ctrl dnn_core
 # TB: run a single env, e.g. `make sim TB=pe`
 TB  ?=
 ALL_TBS := $(patsubst tb/%/files.f,%,$(wildcard tb/*/files.f))
 RUN_TBS := $(if $(TB),$(TB),$(TBS))
 
 UVM_DEFS := +define+UVM_NO_DPI +define+UVM_REPORT_DISABLE_FILE_LINE
-VFLAGS   := --binary --timing --assert -j 0 -Wno-fatal -Wno-lint -Wno-style \
+# -Werror-USERERROR: an elaboration $error (bad ROWS, SLICE_COLS, ...) must stop the build.
+VFLAGS   := --binary --timing --assert -j 0 -Wno-fatal -Wno-lint -Wno-style -Werror-USERERROR \
             $(UVM_DEFS) +incdir+$(UVM_HOME) +incdir+tb/common
 # Source files listed in a files.f (comments and +options stripped), used as make dependencies
 tb_srcs = $(shell sed -e 's://.*::' -e 's:\#.*::' tb/$(1)/files.f | grep -v '^+' | xargs)

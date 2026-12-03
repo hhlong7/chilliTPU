@@ -1,0 +1,4 @@
+# <test name> <seed>. Plain SystemVerilog, no UVM: the name only labels the log, the seed sets the data.
+two_tenant_test 1
+two_tenant_test 2
+two_tenant_test 3
