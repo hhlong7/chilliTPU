@@ -72,6 +72,7 @@ module datapath #(
   logic unused_x_read_valid, unused_skew_ready, unused_skew_valid;
   logic unused_deskew_ready, unused_deskew_valid;
   logic signed [DATA_W-1:0] unused_w_out [COLS], unused_a_out [ROWS];
+  logic signed [DATA_W-1:0] no_b_feed [ROWS];   // one tenant: the array's B feed is unused
   logic [COLS-1:0] unused_mul_en_out;
   logic [ADDR_W-1:0] x_read_addr, w_read_addr;
   logic [COLS-1:0] mul_en;
@@ -91,6 +92,7 @@ module datapath #(
   logic [COLS*DATA_W-1:0] packed_row, next_packed_row;
   logic store_row;
 
+  assign no_b_feed = '{default: '0};
   assign cmd_ready = rst_n && state == IDLE;
   assign running = state == FEED || state == DRAIN;
   assign feed_valid = state == FEED;
@@ -142,6 +144,7 @@ module datapath #(
   systolic_array #(.ROWS(ROWS), .COLS(COLS), .DATA_W(DATA_W)) array_core (
     .clk, .rst_n, .en(advance), .w_load(state == LOAD && w_read_valid),
     .w_swap(state == SWAP), .w_in(weights), .w_out(unused_w_out), .a_in(skewed),
+    .b_in(no_b_feed), .feed_b(1'b0),
     .a_out(unused_a_out), .mul_en_in(mul_en), .mul_en_out(unused_mul_en_out), .psum_out(partial)
   );
   deskew_buf #(.COLS(COLS)) deskew (

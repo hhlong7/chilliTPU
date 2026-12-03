@@ -22,6 +22,8 @@ module tb_systolic_array_directed #(
   data_t w_in [0:COLS-1];
   wire signed [DATA_W-1:0] w_out [0:COLS-1];
   data_t a_in [0:ROWS-1];
+  data_t b_in [0:ROWS-1];       // unused here: one slice, A feed only
+  logic  feed_b = 0;
   wire signed [DATA_W-1:0] a_out [0:ROWS-1];
   logic [COLS-1:0] mul_en_in = '0;
   wire [COLS-1:0] mul_en_out;
@@ -87,7 +89,10 @@ module tb_systolic_array_directed #(
     w_load = 0;
     w_swap = 0;
     mul_en_in = '0;
-    for (int r = 0; r < ROWS; r++) a_in[r] = '0;
+    for (int r = 0; r < ROWS; r++) begin
+      a_in[r] = '0;
+      b_in[r] = '0;
+    end
     for (int c = 0; c < COLS; c++) w_in[c] = '0;
     step(0);
     for (int r = 0; r < ROWS; r++)
