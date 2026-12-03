@@ -34,3 +34,4 @@ __pycache__/
 
 # Datasets downloaded by sw/py/train.py
 data/
+docs/rtl-anatomy
