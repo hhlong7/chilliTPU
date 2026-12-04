@@ -4,7 +4,7 @@ set -euo pipefail
 
 usage() {
   echo "Usage: bash scripts/run_tb.sh [all | ROWS COLS [DATA_W [PSUM_W]]]"
-  echo "Default: six cases including 12x12, 1x1, and a 4-bit datapath."
+  echo "Default: six direct-feed cases and one buffered-feed case."
   echo "Example: bash scripts/run_tb.sh 12 12"
   echo "Overrides: IVERILOG, VVP. Logs: build/systolic_array/<configuration>/"
 }
@@ -43,18 +43,15 @@ done
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd -- "$repo_root"
-top=tb_systolic_array_directed
-sources=(rtl/pkg/dnn_pkg.sv rtl/pe.sv rtl/systolic_array.sv tb/systolic_array/tb_directed.sv)
+sources=(rtl/pkg/dnn_pkg.sv rtl/pe.sv rtl/systolic_array.sv)
 
-run_case() {
-  local rows="$1" cols="$2" data_w="$3" psum_w="$4"
-  local out_dir="build/systolic_array/${rows}x${cols}_d${data_w}_p${psum_w}"
+run_test() {
+  local test="$1" out_dir="$2"
+  local top="tb_systolic_array_$test"
+  shift 2
   mkdir -p "$out_dir"
-  echo "== TB ${rows}x${cols}, DATA_W=$data_w, PSUM_W=$psum_w"
-  if ! "$iverilog" -g2012 -s "$top" \
-      "-P$top.ROWS=$rows" "-P$top.COLS=$cols" \
-      "-P$top.DATA_W=$data_w" "-P$top.PSUM_W=$psum_w" \
-      -o "$out_dir/sim.vvp" "${sources[@]}" > "$out_dir/compile.log" 2>&1; then
+  if ! "$iverilog" -g2012 -s "$top" "$@" -o "$out_dir/sim.vvp" \
+      "${sources[@]}" "tb/systolic_array/tb_$test.sv" > "$out_dir/compile.log" 2>&1; then
     tail -n 20 "$out_dir/compile.log" >&2
     echo "FAIL compile (see $out_dir/compile.log)" >&2
     return 1
@@ -64,18 +61,26 @@ run_case() {
     echo "FAIL simulation (see $out_dir/run.log)" >&2
     return 1
   fi
-  if ! grep -q '^PASS systolic_array[.]directed ' "$out_dir/run.log"; then
+  if ! grep -q "^PASS systolic_array[.]$test " "$out_dir/run.log"; then
     cat "$out_dir/run.log" >&2
     echo "FAIL: simulation did not print PASS" >&2
     return 1
   fi
-  grep '^PASS systolic_array[.]directed ' "$out_dir/run.log"
+  grep "^PASS systolic_array[.]$test " "$out_dir/run.log"
 }
 
 status=0
+direct_top=tb_systolic_array_directed
 for config in "${configs[@]}"; do
   read -r rows cols data_w psum_w <<< "$config"
-  run_case "$rows" "$cols" "$data_w" "$psum_w" || status=1
+  echo "== TB ${rows}x${cols}, DATA_W=$data_w, PSUM_W=$psum_w"
+  run_test directed "build/systolic_array/${rows}x${cols}_d${data_w}_p${psum_w}" \
+    "-P$direct_top.ROWS=$rows" "-P$direct_top.COLS=$cols" \
+    "-P$direct_top.DATA_W=$data_w" "-P$direct_top.PSUM_W=$psum_w" || status=1
 done
+if (( $# <= 1 )); then
+  echo "== TB buffered, two partitions"
+  run_test buffered build/systolic_array/buffered || status=1
+fi
 if (( status == 0 )); then echo "== TB PASS"; else echo "== TB FAIL"; fi
 exit "$status"
