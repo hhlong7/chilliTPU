@@ -13,10 +13,10 @@
 // has drained. In buffered mode, commits are accepted only at w_tile_ready.
 
 module systolic_array #(
-  parameter int ROWS   = dnn_pkg::ROWS,
-  parameter int COLS   = dnn_pkg::COLS,
-  parameter int DATA_W = dnn_pkg::DATA_W,
-  parameter int PSUM_W = dnn_pkg::PSUM_W,
+  parameter int ROWS   = 12,
+  parameter int COLS   = 12,
+  parameter int DATA_W = 32,
+  parameter int PSUM_W = 32,
   parameter int ACT_BANKS = 0,
   localparam int BANK_PORTS = (ACT_BANKS > 0) ? ACT_BANKS : 1,
   localparam int COL_IDX_W = (COLS > 1) ? $clog2(COLS) : 1
