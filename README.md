@@ -31,7 +31,7 @@ Terminal synthesis and directed simulation (Bash or MSYS2 UCRT64):
 ```bash
 bash scripts/synth.sh                 # Vivado synthesis: PE and default 12x12 array
 bash scripts/synth.sh pe              # PE only; or use systolic_array
-bash scripts/run_tb.sh                # all six directed test configurations
+bash scripts/run_tb.sh                # six direct-feed cases and one buffered-feed case
 bash scripts/run_tb.sh 12 12          # one array configuration
 bash scripts/run_tb.sh 2 3 4 16       # ROWS COLS DATA_W PSUM_W
 ```
@@ -51,6 +51,24 @@ Vivado on `PATH`:
 ```text
 vivado -mode batch -source scripts/synth.tcl -tclargs all xc7z020clg400-1 10
 ```
+
+## Buffered array feeds
+
+Set `ACT_BANKS` to the number of activation feeds to build into `systolic_array`.
+For each enabled bank, set `a_start_col` to the first column of its partition and
+assert `a_feed_en`. Each beat on `a_feed` contains one unskewed activation per row.
+The array skews the rows internally and injects the beat at the configured column.
+`a_request` and `a_valid` transfer a beat on the same rising edge. On an array
+advance, an empty bank injects a bubble and other banks can keep streaming.
+
+Assert `w_feed_en` for columns that need weights. On `w_request && w_valid`, the
+column accepts one weight from `w_in`. Send `ROWS` weights per column, bottom row
+first. Pulse `w_commit` when `w_tile_ready` is high and the previous tile has
+drained. Weight loading can proceed during an activation stall or computation.
+Drive `mul_en_in` for the columns that should compute, and use `mul_en_out` to
+identify their results. Drain the affected streams before reassigning bank heads.
+
+`ACT_BANKS=0` selects the direct-feed interface using `a_in`, `w_load`, and `w_swap`.
 
 ## Layout
 

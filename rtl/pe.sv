@@ -24,8 +24,8 @@
 // Rules: synthesizable only, no initial blocks or delays, synchronous active-low
 // reset, every output registered. Parameter defaults come from dnn_pkg.
 module pe #(
-  parameter int DATA_W = dnn_pkg::DATA_W,
-  parameter int PSUM_W = dnn_pkg::PSUM_W
+  parameter int DATA_W = 32,
+  parameter int PSUM_W = 32
 ) (
   input  logic                      clk,
   input  logic                      rst_n,
