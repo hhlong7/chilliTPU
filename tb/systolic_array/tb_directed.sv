@@ -34,7 +34,7 @@ module tb_systolic_array_directed #(
   always #5 clk = ~clk;
 
   systolic_array #(
-    .ROWS(ROWS), .COLS(COLS), .DATA_W(DATA_W), .PSUM_W(PSUM_W)
+    .ROWS(ROWS), .COLS(COLS), .DATA_W(DATA_W), .PSUM_W(PSUM_W), .ACT_BANKS(0)
   ) dut (
     .w_feed_en({COLS{1'b0}}), .w_valid({COLS{1'b0}}), .w_request(),
     .w_tile_ready(), .w_commit({COLS{1'b0}}),

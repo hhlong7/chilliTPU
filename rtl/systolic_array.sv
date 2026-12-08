@@ -8,6 +8,11 @@
 // partition head. Each column accepts weights independently into its shadow
 // chain. A feed beat transfers on request && valid at a rising edge.
 //
+// A single tile across all columns uses one enabled bank at column 0.
+// Counting its first PE advance as 0, the same sample reaches PE (r,c) at
+// r + c - head advances. Bottom results are staggered by c - head, with
+// mul_en_out marking the corresponding result in each column.
+//
 // All datapath PEs and row skew stages share en. Weight loading ignores en in
 // both modes. Send weights bottom row first and commit after the active tile
 // has drained. In buffered mode, commits are accepted only at w_tile_ready.
@@ -16,8 +21,9 @@ module systolic_array #(
   parameter int ROWS   = 12,
   parameter int COLS   = 12,
   parameter int DATA_W = 32,
-  parameter int PSUM_W = 32,
-  parameter int ACT_BANKS = 0,
+  // Keep at least 32 bits, with room for a full product from each row.
+  parameter int PSUM_W = (2 * DATA_W + $clog2(ROWS) > 32) ? 2 * DATA_W + $clog2(ROWS) : 32,
+  parameter int ACT_BANKS = 12,
   localparam int BANK_PORTS = (ACT_BANKS > 0) ? ACT_BANKS : 1,
   localparam int COL_IDX_W = (COLS > 1) ? $clog2(COLS) : 1
 ) (

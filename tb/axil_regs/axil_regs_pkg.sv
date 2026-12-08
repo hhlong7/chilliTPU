@@ -17,8 +17,7 @@
 
 package axil_regs_pkg;
   import uvm_pkg::*;
-  // import tb_common_pkg::*;   // enable once tb/common is in place
-  // import dnn_pkg::*;
+  
 
   // TODO
 

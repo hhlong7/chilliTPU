@@ -4,7 +4,7 @@ set -euo pipefail
 
 usage() {
   echo "Usage: bash scripts/run_tb.sh [all | ROWS COLS [DATA_W [PSUM_W]]]"
-  echo "Default: six direct-feed cases and one buffered-feed case."
+  echo "Default: six direct-feed cases and two buffered-feed cases."
   echo "Example: bash scripts/run_tb.sh 12 12"
   echo "Overrides: IVERILOG, VVP. Logs: build/systolic_array/<configuration>/"
 }
@@ -81,6 +81,11 @@ done
 if (( $# <= 1 )); then
   echo "== TB buffered, two partitions"
   run_test buffered build/systolic_array/buffered || status=1
+  echo "== TB buffered, 12x12 wavefront"
+  buffered_top=tb_systolic_array_buffered
+  run_test buffered build/systolic_array/buffered_12x12 \
+    "-P$buffered_top.ROWS=12" "-P$buffered_top.COLS=12" "-P$buffered_top.BANKS=12" \
+    "-P$buffered_top.FIRST_HEAD=12" "-P$buffered_top.DATA_W=32" "-P$buffered_top.PSUM_W=68" || status=1
 fi
 if (( status == 0 )); then echo "== TB PASS"; else echo "== TB FAIL"; fi
 exit "$status"
