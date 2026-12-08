@@ -13,9 +13,21 @@ module axil_regs
 ) (
   input  logic clk,
   input  logic rst_n
-  // TODO: ports
+  axi_ddr_read_if reg_in_if
+  axil_regs_if reg_out_if
+  output logic [12:0] reg_ddr3
+  axi_ddr_read_if reg_out_if
 );
 
-  // TODO: implementation
+ logic [143:0] reg_in [DATA_W-1:-]; // 144 bits of registers, 32 words (DATA_W=32) wide
+ logic [143:0] reg_out [DATA_W-1:-]; // 144 bits of registers, 32 words (DATA_W=32) wide 
+ logic [143:0] weight_reg [DATA_W-1:-]; // 144 bits of registers, 32 words (DATA_W=32) wide
+
+ 
+
+
+
+
+
 
 endmodule : axil_regs
