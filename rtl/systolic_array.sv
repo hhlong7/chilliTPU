@@ -2,20 +2,21 @@
 // Rows reduce K; columns produce N. Activations move right; weights,
 // partial sums, and Mul_En move down.
 //
-// ACT_BANKS=0: supply row-skewed a_in and column-aligned mul_en_in. There is no
-// boundary register. Shift weights with w_load and activate them with w_swap.
-// ACT_BANKS>0: each enabled bank injects an unskewed row vector at its own
-// partition head. Each column accepts weights independently into its shadow
-// chain. A feed beat transfers on ready && valid at a rising edge.
+// Activation bank b injects its row vector at column b when enabled.
+// One packed weight beat carries one word per column, and one
+// packed activation beat carries one word per row of the selected bank. Word
+// zero is in the low bits. Each beat transfers atomically on ready && valid.
 //
-// A single tile across all columns uses one enabled bank at column 0.
+// A single tile across all columns enables only bank 0.
 // Counting its first PE advance as 0, the same sample reaches PE (r,c) at
 // r + c - head advances. Bottom results are staggered by c - head.
 //
-// All datapath PEs and row skew stages share en. Weight loading ignores en in
-// both modes. Send weights bottom row first. In buffered mode, the last weight
-// shifts into place on the clock after its transfer. Assert w_commit after
-// that shift and after the active tile has drained.
+// All datapath PEs and row skew stages share en. Weight loading ignores en.
+// Send ROWS weight beats bottom row first for the columns being loaded.
+// The final weight transfer closes the activation feed. Completed columns
+// switch to their shadow weights once that beat has shifted and previously
+// accepted activations have drained. Send a replacement tile's final weight
+// beat after the last activation for the current tile has transferred.
 
 module systolic_array #(
   parameter int ROWS   = 12,
@@ -23,43 +24,35 @@ module systolic_array #(
   parameter int DATA_W = 32,
   // Keep at least 32 bits, with room for a full product from each row.
   parameter int PSUM_W = (2 * DATA_W + $clog2(ROWS) > 32) ? 2 * DATA_W + $clog2(ROWS) : 32,
-  parameter int ACT_BANKS = COLS,
-  localparam int BANK_PORTS = (ACT_BANKS > 0) ? ACT_BANKS : 1,
-  localparam int COL_IDX_W = (COLS > 1) ? $clog2(COLS) : 1
+  parameter int COL_IDX_W = $clog2(COLS)
 ) (
   input  logic                      clk,
   input  logic                      rst_n,
   input  logic                      en,
 
-  input  logic                      w_load,
-  input  logic                      w_swap,
-  input  logic signed [DATA_W-1:0]  w_in  [0:COLS-1],
-
-  input  logic signed [DATA_W-1:0]  a_in  [0:ROWS-1],
-
   input  logic [COLS-1:0]           mul_en_in,
   output logic signed [PSUM_W-1:0]  psum_out [0:COLS-1],
 
-  // Each column can accept a weight while it has room in its shadow tile.
+  // Accept the entire beat when all ingress buffers are empty and each
+  // enabled column has room in its shadow tile.
+  input  logic [COLS*DATA_W-1:0]    w_in,
   input  logic [COLS-1:0]           w_feed_en,
-  input  logic [COLS-1:0]           w_valid,
-  output logic [COLS-1:0]           w_ready,
-  input  logic [COLS-1:0]           w_commit,
+  input  logic                      w_valid,
+  output logic                      w_ready,
 
-  // a_ready is per bank. Enabled banks must have distinct, in-range start
-  // columns. Keep each assignment stable until its pipeline has drained.
-  input  logic [BANK_PORTS-1:0]      a_feed_en,
-  input  logic [BANK_PORTS-1:0][COL_IDX_W-1:0] a_start_col,
-  input  logic [BANK_PORTS-1:0]      a_valid,
-  input  logic signed [DATA_W-1:0]  a_feed [0:BANK_PORTS-1][0:ROWS-1],
-  output logic [BANK_PORTS-1:0]      a_ready
+  // COLS sets the bank count and ROWS sets the activation words per bank.
+  // a_feed_en[b] makes column b a partition head. Keep the enable mask
+  // stable until its activations have drained.
+  // Hold a_bank with a_feed until a_valid && a_ready transfers the beat.
+  input  logic [COLS-1:0]           a_feed_en,
+  input  logic [COL_IDX_W-1:0]       a_bank,
+  input  logic [ROWS*DATA_W-1:0]    a_feed,
+  input  logic                      a_valid,
+  output logic                      a_ready
 );
 
-  if (ROWS < 1 || COLS < 1) begin : g_invalid_geometry
-    $error("systolic_array: ROWS and COLS must both be positive");
-  end
-  if (ACT_BANKS < 0 || ACT_BANKS > COLS) begin : g_invalid_bank_count
-    $error("systolic_array: ACT_BANKS must be between 0 and COLS");
+  if (ROWS < 1 || COLS < 2) begin : g_invalid_geometry
+    $error("systolic_array: requires at least one row and two columns");
   end
 
   // Include the boundary at index zero and the output after the last PE.
@@ -68,153 +61,122 @@ module systolic_array #(
   logic signed [PSUM_W-1:0] p_link [0:ROWS][0:COLS-1];
   logic                    m_link [0:ROWS][0:COLS-1];
   logic signed [DATA_W-1:0] a_pe_in [0:ROWS-1][0:COLS-1];
-  logic [COLS-1:0]          w_shift, w_activate;
+  logic [COLS-1:0]          w_pending, w_last_slot, w_full, w_activate, w_active_cols;
+  logic                    w_take, a_take, finish_load, switch_pending;
+
+  localparam int COUNT_W = $clog2(ROWS + 1);
+  localparam logic [COUNT_W-1:0] TILE_ROWS = COUNT_W'(ROWS);
+  localparam logic [COUNT_W-1:0] LAST_ROW = COUNT_W'(ROWS - 1);
+  localparam int DRAIN_STEPS = ROWS + COLS - 2;
+  localparam int DRAIN_W = $clog2(DRAIN_STEPS + 1);
+  logic [DRAIN_W-1:0] drain_remaining;
+
+  logic [COLS-1:0] a_pending, bank_selected;
+  wire a_valid_link [0:COLS-1];
+  assign a_valid_link[0] = 1'b0;
+
+  assign w_ready = rst_n && (|w_feed_en) && !(|w_pending) && !(|w_full);
+  assign w_take = w_ready && w_valid;
+  assign finish_load = w_take && (|(w_feed_en & w_last_slot));
+  assign switch_pending = (|w_full) || (|(w_pending & w_last_slot));
+  // Hold the activation FIFO during a switch and until the enabled columns
+  // have active weights. The pipeline still advances to drain accepted beats.
+  assign a_ready = rst_n && (|bank_selected) && !(|a_pending) &&
+                   (|w_active_cols) && !(|(mul_en_in & ~w_active_cols)) &&
+                   !finish_load && !switch_pending;
+  assign a_take = a_ready && a_valid;
+  assign w_activate = (!(|a_pending) && !(|drain_remaining)) ? w_full : '0;
+
+  // Count enabled advances after a vector starts entering the PEs.
+  // The longest path is from the top-left PE to the bottom-right PE.
+  always_ff @(posedge clk) begin
+    if (!rst_n) begin
+      drain_remaining <= '0;
+      w_active_cols <= '0;
+    end else begin
+      w_active_cols <= w_active_cols | w_activate;
+      if (en) begin
+        if (|a_pending)            drain_remaining <= DRAIN_W'(DRAIN_STEPS);
+        else if (|drain_remaining) drain_remaining <= drain_remaining - 1'b1;
+      end
+    end
+  end
 
   generate
-    if (ACT_BANKS == 0) begin : g_direct_weights
-      logic unused_feed_controls;
-      assign unused_feed_controls = &{w_feed_en, w_valid, w_commit};
-      assign w_ready = '0;
-      assign w_shift = {COLS{w_load}};
-      assign w_activate = {COLS{w_swap}};
+    // One ingress register per column feeding its ROWS shadow weights.
+    for (genvar c = 0; c < COLS; c++) begin : g_weight_buffers
+      logic [COUNT_W-1:0] loaded;
+      logic capture;
+      logic signed [DATA_W-1:0] weight_q;
 
-      for (genvar c = 0; c < COLS; c++) begin : g_col
-        assign w_link[0][c] = w_in[c];
-      end
-    end else begin : g_weight_buffers
-      localparam int COUNT_W = $clog2(ROWS + 1);
-      localparam logic [COUNT_W-1:0] TILE_ROWS = COUNT_W'(ROWS);
-      localparam logic [COUNT_W-1:0] LAST_ROW = COUNT_W'(ROWS - 1);
+      assign capture = w_take && w_feed_en[c];
+      assign w_last_slot[c] = (loaded == LAST_ROW);
+      assign w_full[c] = (loaded == TILE_ROWS);
+      assign w_link[0][c] = weight_q;
 
-      logic unused_direct_controls;
-      assign unused_direct_controls = &{w_load, w_swap};
-
-      // One ingress register per column feeding its ROWS shadow weights.
-      for (genvar c = 0; c < COLS; c++) begin : g_col
-        logic [COUNT_W-1:0] loaded;
-        logic pending, tile_loaded;
-        logic signed [DATA_W-1:0] weight_q;
-
-        assign tile_loaded = (loaded == TILE_ROWS);
-        assign w_activate[c] = w_commit[c] && tile_loaded;
-        assign w_shift[c] = pending;
-        assign w_link[0][c] = weight_q;
-        // A pending beat already owns the next shadow-chain slot.
-        assign w_ready[c] = rst_n && w_feed_en[c] &&
-                            (w_activate[c] || (!tile_loaded && !(pending && loaded == LAST_ROW)));
-
-        always_ff @(posedge clk) begin
-          if (!rst_n) begin
-            loaded <= '0;
-            pending <= 1'b0;
-          end else begin
-            pending <= w_ready[c] && w_valid[c];
-            if (w_ready[c] && w_valid[c]) weight_q <= w_in[c];
-            if (w_activate[c])   loaded <= '0;
-            else if (w_shift[c]) loaded <= loaded + 1'b1;
-          end
+      always_ff @(posedge clk) begin
+        if (!rst_n) begin
+          loaded <= '0;
+          w_pending[c] <= 1'b0;
+        end else begin
+          w_pending[c] <= capture;
+          if (capture)           weight_q <= w_in[c*DATA_W +: DATA_W];
+          if (w_activate[c])     loaded <= '0;
+          else if (w_pending[c]) loaded <= loaded + 1'b1;
         end
       end
     end
   endgenerate
 
   generate
-    if (ACT_BANKS == 0) begin : g_direct_activations
-      logic unused_feed_controls;
-      assign unused_feed_controls = &{a_feed_en, a_start_col, a_valid};
-      assign a_ready = '0;
+    for (genvar r = 0; r < ROWS; r++) begin : g_west_edge
+      assign a_link[r][0] = '0;
+    end
 
-      for (genvar c = 0; c < COLS; c++) begin : g_col
-        assign m_link[0][c] = mul_en_in[c];
+    // One activation bank with ROWS words at each possible partition head.
+    for (genvar c = 0; c < COLS; c++) begin : g_activation_buffers
+      logic capture, beat_valid;
+      assign bank_selected[c] = a_feed_en[c] && (a_bank == COL_IDX_W'(c));
+      assign capture = a_take && bank_selected[c];
+
+      // A beat can arrive during a stall. Its slot opens after it enters
+      // the skew pipeline on an enabled clock.
+      always_ff @(posedge clk) begin
+        if (!rst_n || !a_feed_en[c]) a_pending[c] <= 1'b0;
+        else if (capture || en)      a_pending[c] <= capture;
       end
-      for (genvar r = 0; r < ROWS; r++) begin : g_row
-        logic unused_feed_data;
-        assign unused_feed_data = &a_feed[0][r];
-        assign a_link[r][0] = a_in[r];
-        for (genvar c = 0; c < COLS; c++) begin : g_col
-          assign a_pe_in[r][c] = a_link[r][c];
-        end
-      end
-    end else begin : g_activation_buffers
-      logic [ACT_BANKS-1:0] a_pending;
-      logic bank_head [0:ACT_BANKS-1][0:COLS-1];
-      logic signed [DATA_W-1:0] bank_skewed [0:ACT_BANKS-1][0:ROWS-1];
-      logic a_valid_link [0:COLS-1];
-      assign a_valid_link[0] = 1'b0;
 
-      // Each bank can start at any column and holds one value for each row.
-      for (genvar b = 0; b < ACT_BANKS; b++) begin : g_bank
-        logic bank_enabled;
-        assign bank_enabled = a_feed_en[b] && (int'(a_start_col[b]) < COLS);
-        // An empty bank can fill during a stall. On advance, a bank can
-        // provide its current beat and accept the next one on the same edge.
-        assign a_ready[b] = rst_n && bank_enabled && (!a_pending[b] || en);
-
+      // At a partition head, both data and valid come from the local bank.
+      // Other columns forward the stream from the previous column.
+      assign beat_valid = a_feed_en[c] ? a_pending[c] : a_valid_link[c];
+      if (c < COLS-1) begin : g_forward_valid
+        logic valid_q;
         always_ff @(posedge clk) begin
-          if (!rst_n || !bank_enabled) a_pending[b] <= 1'b0;
-          else if (a_ready[b])        a_pending[b] <= a_valid[b];
+          if (!rst_n)  valid_q <= 1'b0;
+          else if (en) valid_q <= beat_valid;
         end
-
-        for (genvar c = 0; c < COLS; c++) begin : g_head
-          assign bank_head[b][c] = bank_enabled && (a_start_col[b] == COL_IDX_W'(c));
-        end
-
-        for (genvar r = 0; r < ROWS; r++) begin : g_row
-          logic signed [DATA_W-1:0] data_q, beat;
-          always_ff @(posedge clk) begin
-            if (a_ready[b] && a_valid[b]) data_q <= a_feed[b][r];
-          end
-          assign beat = a_pending[b] ? data_q : '0;
-
-          if (r == 0) begin : g_no_skew
-            assign bank_skewed[b][r] = beat;
-          end else begin : g_skew
-            logic signed [DATA_W-1:0] delay_q [0:r-1];
-            always_ff @(posedge clk) begin
-              if (!rst_n || !bank_enabled) begin
-                for (int stage = 0; stage < r; stage++) delay_q[stage] <= '0;
-              end else if (en) begin
-                delay_q[0] <= beat;
-                for (int stage = 1; stage < r; stage++) delay_q[stage] <= delay_q[stage-1];
-              end
-            end
-            assign bank_skewed[b][r] = delay_q[r-1];
-          end
-        end
+        assign a_valid_link[c+1] = valid_q;
       end
+      assign m_link[0][c] = mul_en_in[c] && beat_valid;
 
-      for (genvar r = 0; r < ROWS; r++) begin : g_west_edge
-        logic unused_direct_data;
-        assign unused_direct_data = &a_in[r];
-        assign a_link[r][0] = '0;
-      end
-
-      for (genvar c = 0; c < COLS; c++) begin : g_col
-        logic beat_valid;
-
-        // Every head replaces the activation stream and its valid token.
-        // Elsewhere both travel one column per advance. Valid enters the
-        // vertical Mul_En pipeline in step with the row-zero activation.
-        always_comb begin
-          beat_valid = a_valid_link[c];
-          for (int b = 0; b < ACT_BANKS; b++)
-            if (bank_head[b][c]) beat_valid = a_pending[b];
+      for (genvar r = 0; r < ROWS; r++) begin : g_row
+        logic signed [DATA_W-1:0] data_q;
+        wire signed [DATA_W-1:0] skew [0:r];
+        always_ff @(posedge clk) begin
+          if (capture) data_q <= a_feed[r*DATA_W +: DATA_W];
         end
-        if (c < COLS-1) begin : g_forward_valid
+        assign skew[0] = a_pending[c] ? data_q : '0;
+
+        // Row r has r skew registers after its ingress register.
+        for (genvar stage = 1; stage <= r; stage++) begin : g_delay
+          logic signed [DATA_W-1:0] delayed;
           always_ff @(posedge clk) begin
-            if (!rst_n)  a_valid_link[c+1] <= 1'b0;
-            else if (en) a_valid_link[c+1] <= beat_valid;
+            if (!rst_n || !a_feed_en[c]) delayed <= '0;
+            else if (en)                delayed <= skew[stage-1];
           end
+          assign skew[stage] = delayed;
         end
-        assign m_link[0][c] = mul_en_in[c] && beat_valid;
-
-        for (genvar r = 0; r < ROWS; r++) begin : g_row
-          always_comb begin
-            a_pe_in[r][c] = a_link[r][c];
-            for (int b = 0; b < ACT_BANKS; b++)
-              if (bank_head[b][c]) a_pe_in[r][c] = bank_skewed[b][r];
-          end
-        end
+        assign a_pe_in[r][c] = a_feed_en[c] ? skew[r] : a_link[r][c];
       end
     end
   endgenerate
@@ -238,7 +200,7 @@ module systolic_array #(
         .clk(clk),
         .rst_n(rst_n),
         .en(en),
-        .w_load(w_shift[j]),
+        .w_load(w_pending[j]),
         .w_swap(w_activate[j]),
         .w_in(w_link[i][j]),
         .w_out(w_link[i+1][j]),
