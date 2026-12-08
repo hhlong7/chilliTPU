@@ -3,5 +3,5 @@
 
 interface axil_regs_if (input logic clk);
   logic rst_n;
-  // TODO: DUT signals
+
 endinterface : axil_regs_if
