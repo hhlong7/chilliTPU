@@ -6,16 +6,16 @@
 // boundary register. Shift weights with w_load and activate them with w_swap.
 // ACT_BANKS>0: each enabled bank injects an unskewed row vector at its own
 // partition head. Each column accepts weights independently into its shadow
-// chain. A feed beat transfers on request && valid at a rising edge.
+// chain. A feed beat transfers on ready && valid at a rising edge.
 //
 // A single tile across all columns uses one enabled bank at column 0.
 // Counting its first PE advance as 0, the same sample reaches PE (r,c) at
-// r + c - head advances. Bottom results are staggered by c - head, with
-// mul_en_out marking the corresponding result in each column.
+// r + c - head advances. Bottom results are staggered by c - head.
 //
 // All datapath PEs and row skew stages share en. Weight loading ignores en in
-// both modes. Send weights bottom row first and commit after the active tile
-// has drained. In buffered mode, commits are accepted only at w_tile_ready.
+// both modes. Send weights bottom row first. In buffered mode, the last weight
+// shifts into place on the clock after its transfer. Assert w_commit after
+// that shift and after the active tile has drained.
 
 module systolic_array #(
   parameter int ROWS   = 12,
@@ -23,7 +23,7 @@ module systolic_array #(
   parameter int DATA_W = 32,
   // Keep at least 32 bits, with room for a full product from each row.
   parameter int PSUM_W = (2 * DATA_W + $clog2(ROWS) > 32) ? 2 * DATA_W + $clog2(ROWS) : 32,
-  parameter int ACT_BANKS = 12,
+  parameter int ACT_BANKS = COLS,
   localparam int BANK_PORTS = (ACT_BANKS > 0) ? ACT_BANKS : 1,
   localparam int COL_IDX_W = (COLS > 1) ? $clog2(COLS) : 1
 ) (
@@ -34,30 +34,25 @@ module systolic_array #(
   input  logic                      w_load,
   input  logic                      w_swap,
   input  logic signed [DATA_W-1:0]  w_in  [0:COLS-1],
-  output logic signed [DATA_W-1:0]  w_out [0:COLS-1],
 
   input  logic signed [DATA_W-1:0]  a_in  [0:ROWS-1],
-  output logic signed [DATA_W-1:0]  a_out [0:ROWS-1],
 
   input  logic [COLS-1:0]           mul_en_in,
-  output logic [COLS-1:0]           mul_en_out,
   output logic signed [PSUM_W-1:0]  psum_out [0:COLS-1],
 
-  // Buffered weight feed uses the same per-column data on w_in. w_feed_en
-  // permits requests. Each request reserves space for one weight of the tile.
+  // Each column can accept a weight while it has room in its shadow tile.
   input  logic [COLS-1:0]           w_feed_en,
   input  logic [COLS-1:0]           w_valid,
-  output logic [COLS-1:0]           w_request,
-  output logic [COLS-1:0]           w_tile_ready,
+  output logic [COLS-1:0]           w_ready,
   input  logic [COLS-1:0]           w_commit,
 
-  // Enabled banks must have distinct, in-range start columns. Keep each
-  // bank's assignment stable until its activation pipeline has drained.
+  // a_ready is per bank. Enabled banks must have distinct, in-range start
+  // columns. Keep each assignment stable until its pipeline has drained.
   input  logic [BANK_PORTS-1:0]      a_feed_en,
   input  logic [BANK_PORTS-1:0][COL_IDX_W-1:0] a_start_col,
   input  logic [BANK_PORTS-1:0]      a_valid,
   input  logic signed [DATA_W-1:0]  a_feed [0:BANK_PORTS-1][0:ROWS-1],
-  output logic [BANK_PORTS-1:0]      a_request
+  output logic [BANK_PORTS-1:0]      a_ready
 );
 
   if (ROWS < 1 || COLS < 1) begin : g_invalid_geometry
@@ -76,18 +71,60 @@ module systolic_array #(
   logic [COLS-1:0]          w_shift, w_activate;
 
   generate
-    if (ACT_BANKS == 0) begin : g_direct_inputs
+    if (ACT_BANKS == 0) begin : g_direct_weights
       logic unused_feed_controls;
-      assign unused_feed_controls = &{w_feed_en, w_valid, w_commit,
-                                      a_feed_en, a_start_col, a_valid};
-      assign w_request = '0;
-      assign w_tile_ready = '0;
-      assign a_request = '0;
+      assign unused_feed_controls = &{w_feed_en, w_valid, w_commit};
+      assign w_ready = '0;
       assign w_shift = {COLS{w_load}};
       assign w_activate = {COLS{w_swap}};
 
       for (genvar c = 0; c < COLS; c++) begin : g_col
         assign w_link[0][c] = w_in[c];
+      end
+    end else begin : g_weight_buffers
+      localparam int COUNT_W = $clog2(ROWS + 1);
+      localparam logic [COUNT_W-1:0] TILE_ROWS = COUNT_W'(ROWS);
+      localparam logic [COUNT_W-1:0] LAST_ROW = COUNT_W'(ROWS - 1);
+
+      logic unused_direct_controls;
+      assign unused_direct_controls = &{w_load, w_swap};
+
+      // One ingress register per column feeding its ROWS shadow weights.
+      for (genvar c = 0; c < COLS; c++) begin : g_col
+        logic [COUNT_W-1:0] loaded;
+        logic pending, tile_loaded;
+        logic signed [DATA_W-1:0] weight_q;
+
+        assign tile_loaded = (loaded == TILE_ROWS);
+        assign w_activate[c] = w_commit[c] && tile_loaded;
+        assign w_shift[c] = pending;
+        assign w_link[0][c] = weight_q;
+        // A pending beat already owns the next shadow-chain slot.
+        assign w_ready[c] = rst_n && w_feed_en[c] &&
+                            (w_activate[c] || (!tile_loaded && !(pending && loaded == LAST_ROW)));
+
+        always_ff @(posedge clk) begin
+          if (!rst_n) begin
+            loaded <= '0;
+            pending <= 1'b0;
+          end else begin
+            pending <= w_ready[c] && w_valid[c];
+            if (w_ready[c] && w_valid[c]) weight_q <= w_in[c];
+            if (w_activate[c])   loaded <= '0;
+            else if (w_shift[c]) loaded <= loaded + 1'b1;
+          end
+        end
+      end
+    end
+  endgenerate
+
+  generate
+    if (ACT_BANKS == 0) begin : g_direct_activations
+      logic unused_feed_controls;
+      assign unused_feed_controls = &{a_feed_en, a_start_col, a_valid};
+      assign a_ready = '0;
+
+      for (genvar c = 0; c < COLS; c++) begin : g_col
         assign m_link[0][c] = mul_en_in[c];
       end
       for (genvar r = 0; r < ROWS; r++) begin : g_row
@@ -98,30 +135,24 @@ module systolic_array #(
           assign a_pe_in[r][c] = a_link[r][c];
         end
       end
-    end else begin : g_buffered_inputs
-      localparam int COUNT_W = $clog2(ROWS + 1);
-      localparam logic [COUNT_W-1:0] TILE_ROWS = COUNT_W'(ROWS);
-      localparam logic [COUNT_W-1:0] LAST_ROW = COUNT_W'(ROWS - 1);
-
-      logic unused_direct_controls;
-      assign unused_direct_controls = &{w_load, w_swap};
-
+    end else begin : g_activation_buffers
       logic [ACT_BANKS-1:0] a_pending;
       logic bank_head [0:ACT_BANKS-1][0:COLS-1];
       logic signed [DATA_W-1:0] bank_skewed [0:ACT_BANKS-1][0:ROWS-1];
       logic a_valid_link [0:COLS-1];
       assign a_valid_link[0] = 1'b0;
 
+      // Each bank can start at any column and holds one value for each row.
       for (genvar b = 0; b < ACT_BANKS; b++) begin : g_bank
         logic bank_enabled;
         assign bank_enabled = a_feed_en[b] && (int'(a_start_col[b]) < COLS);
         // An empty bank can fill during a stall. On advance, a bank can
         // provide its current beat and accept the next one on the same edge.
-        assign a_request[b] = rst_n && bank_enabled && (!a_pending[b] || en);
+        assign a_ready[b] = rst_n && bank_enabled && (!a_pending[b] || en);
 
         always_ff @(posedge clk) begin
           if (!rst_n || !bank_enabled) a_pending[b] <= 1'b0;
-          else if (a_request[b])      a_pending[b] <= a_valid[b];
+          else if (a_ready[b])        a_pending[b] <= a_valid[b];
         end
 
         for (genvar c = 0; c < COLS; c++) begin : g_head
@@ -131,7 +162,7 @@ module systolic_array #(
         for (genvar r = 0; r < ROWS; r++) begin : g_row
           logic signed [DATA_W-1:0] data_q, beat;
           always_ff @(posedge clk) begin
-            if (a_request[b] && a_valid[b]) data_q <= a_feed[b][r];
+            if (a_ready[b] && a_valid[b]) data_q <= a_feed[b][r];
           end
           assign beat = a_pending[b] ? data_q : '0;
 
@@ -159,31 +190,7 @@ module systolic_array #(
       end
 
       for (genvar c = 0; c < COLS; c++) begin : g_col
-        logic [COUNT_W-1:0] loaded;
-        logic w_pending;
-        logic signed [DATA_W-1:0] weight_q;
         logic beat_valid;
-
-        assign w_tile_ready[c] = rst_n && (loaded == TILE_ROWS);
-        assign w_activate[c] = w_commit[c] && w_tile_ready[c];
-        assign w_shift[c] = w_pending;
-        assign w_link[0][c] = weight_q;
-        // A pending beat already owns the next shadow-chain slot.
-        assign w_request[c] = rst_n && w_feed_en[c] &&
-                              (w_activate[c] || (!w_tile_ready[c] &&
-                               !(w_pending && loaded == LAST_ROW)));
-
-        always_ff @(posedge clk) begin
-          if (!rst_n) begin
-            loaded <= '0;
-            w_pending <= 1'b0;
-          end else begin
-            w_pending <= w_request[c] && w_valid[c];
-            if (w_request[c] && w_valid[c]) weight_q <= w_in[c];
-            if (w_activate[c])   loaded <= '0;
-            else if (w_shift[c]) loaded <= loaded + 1'b1;
-          end
-        end
 
         // Every head replaces the activation stream and its valid token.
         // Elsewhere both travel one column per advance. Valid enters the
@@ -210,39 +217,39 @@ module systolic_array #(
         end
       end
     end
-
-    for (genvar j = 0; j < COLS; j++) begin : col_boundary
-      assign w_out[j] = w_link[ROWS][j];
-      assign p_link[0][j] = '0;
-      assign psum_out[j] = p_link[ROWS][j];
-      // The partition gate also excludes input bubbles in buffered mode.
-      assign mul_en_out[j] = m_link[ROWS][j];
-    end
-
-    for (genvar i = 0; i < ROWS; i++) begin : row_loop
-      assign a_out[i] = a_link[i][COLS];
-
-      for (genvar j = 0; j < COLS; j++) begin : col_loop
-        pe #(
-          .DATA_W(DATA_W),
-          .PSUM_W(PSUM_W)
-        ) pe_inst (
-          .clk(clk),
-          .rst_n(rst_n),
-          .en(en),
-          .w_load(w_shift[j]),
-          .w_swap(w_activate[j]),
-          .w_in(w_link[i][j]),
-          .w_out(w_link[i+1][j]),
-          .a_in(a_pe_in[i][j]),
-          .a_out(a_link[i][j+1]),
-          .mul_en_in(m_link[i][j]),
-          .mul_en_out(m_link[i+1][j]),
-          .psum_in(p_link[i][j]),
-          .psum_out(p_link[i+1][j])
-        );
-      end
-    end
   endgenerate
+
+  for (genvar j = 0; j < COLS; j++) begin : col_boundary
+    logic unused_column_end;
+    assign unused_column_end = &{w_link[ROWS][j], m_link[ROWS][j]};
+    assign p_link[0][j] = '0;
+    assign psum_out[j] = p_link[ROWS][j];
+  end
+
+  for (genvar i = 0; i < ROWS; i++) begin : row_loop
+    logic unused_row_end;
+    assign unused_row_end = &a_link[i][COLS];
+
+    for (genvar j = 0; j < COLS; j++) begin : col_loop
+      pe #(
+        .DATA_W(DATA_W),
+        .PSUM_W(PSUM_W)
+      ) pe_inst (
+        .clk(clk),
+        .rst_n(rst_n),
+        .en(en),
+        .w_load(w_shift[j]),
+        .w_swap(w_activate[j]),
+        .w_in(w_link[i][j]),
+        .w_out(w_link[i+1][j]),
+        .a_in(a_pe_in[i][j]),
+        .a_out(a_link[i][j+1]),
+        .mul_en_in(m_link[i][j]),
+        .mul_en_out(m_link[i+1][j]),
+        .psum_in(p_link[i][j]),
+        .psum_out(p_link[i+1][j])
+      );
+    end
+  end
 
 endmodule : systolic_array
