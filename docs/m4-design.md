@@ -1,8 +1,9 @@
 # M4 design: two networks on one array
 
-**Status: DRAFT for review (2026-12-02).** Decided by the lead: one input feed per tenant, plus
-overlapped weight loading. Everything else is a proposal until it is reviewed.
-Cycle counts are ESTIMATES from a model matched to the M2 RTL (within 1% on LeNet-5), not RTL results.
+**Status: BUILT in RTL (2026-12-08), on branch `hhlong7/m4`.** All five steps pass in simulation,
+bit exact: `make sim TB=mt_core`. RTL cycle counts: `results/m4.md`. Section 9 lists what the RTL
+settled differently from this draft. Cycle counts in sections 1 to 6 are still the model ESTIMATES
+the design was planned with; the RTL numbers are in `results/m4.md`.
 
 ## 1. Goal
 
@@ -115,8 +116,8 @@ partitioning in 44% of random mixes.
 
 With one active tenant, every mode gives it all 4 slices.
 
-Firmware writes `work` for each tenant: the work left in the network, updated for each layer. The rule
-for dynamic mode needs no divider:
+Each layer in a tenant's queue carries `work`: the work left in the network from that layer on.
+The rule for dynamic mode needs no divider:
 
 ```
 if      work_A > 2 * work_B : A gets 3 slices, B gets 1
@@ -130,7 +131,8 @@ values up to 119). Dynamic widths are **not** a guaranteed win: on average they 
 
 Handshake, once per N tile: `tile_ctrl` asks for slices, and `part_ctrl` answers with the first slice
 and the count. A tenant that must shrink gives slices back at its next N tile, after it has drained.
-A tenant that wants slices waits until they are free.
+A tenant that holds no slices starts with the free ones now (at least one) and grows at a later
+N tile; it does not wait for its full share.
 
 **Layers must follow each other without gaps.** If a tenant looks idle between two layers, the other
 one takes its slices and it has to wait. So each tenant has a small queue of layer settings (8 deep)
@@ -196,8 +198,22 @@ dynamic partitioning is the point of the project and overlap is the extra.
 
 Two tenants on the board is a stretch goal. The plan is one network on the board and two in simulation.
 
-## 8. To settle before writing RTL
+## 8. Settled (2026-12-08)
 
-1. Slices of 3 columns, with buffers copied per tenant (section 2)? Ask Phuong to review.
-2. New files beside `dnn_core`, or change `datapath` in place? Proposed: new files.
-3. Which second network: LeNet-5 again, or train the 48-wide MNIST-FC?
+1. Slices of 3 columns, with buffers copied per tenant: built that way.
+2. New files beside `dnn_core`: yes. `dnn_core` and its tests are unchanged (LeNet-5 still 21,422 cycles).
+3. Second network: LeNet-5 again. Two different networks are covered by pairing LeNet-5 with a mix of
+   layer cases, and by random layer pairs in `mt_two_test`.
+
+## 9. What the RTL settled
+
+| Topic | Built |
+|---|---|
+| Files | `mt_core` (top), `tenant_ctrl` (queue, N/K tile walk, weight loader, feeder, tags), `part_ctrl`, `out_slice` (deskew + accumulator + 3-lane output stage per slice) |
+| Grants | `part_ctrl` answers each N tile with keep, change, or a new count. Change means: finish everything in flight, release all slices, ask again. A tenant with no slices starts with the free ones. |
+| Settings per tile | Each tile gets a settings id (sid, 4 per tenant). Bias, Y address, output count, scale, shift and relu go into entry sid of each slice; every row carries its sid. So rows of two tiles can be in the array at once. A sid is reused only after all M x G Y rows of its tile are written. |
+| Overlap | A runtime input, `overlap_en`, so one build measures both. The swap waits for the first safe edge (section 3.3); the feeder adds one cycle after it. Overlap continues across N tiles and layers while the slice count stays the same. |
+| Work | Carried in each layer descriptor, not a separate register. |
+| Output groups past ceil(N/3) | In the last Y word they are not written (they keep whatever was there). Lanes past N inside a computed group are 0, as in M2. |
+| Mul_En | 1 on every column of an owned slice. Padded weights are zero, so unused lanes add nothing, and their outputs are masked. |
+| Test knobs | `max_slices` per tenant (limits its count) and `hold` per tenant (freezes its advance). |
