@@ -6,11 +6,20 @@
 //
 // Requantize values frozen 2026-11-12 (see results/log.md).
 
+// Array size for the size sweep only (`make sim TB=dnn_core ROWS=8 COLS=8` passes
+// +define+DNN_ROWS=8 +define+DNN_COLS=8). Every other build uses 12 x 12, the spec value.
+`ifndef DNN_ROWS
+`define DNN_ROWS 12
+`endif
+`ifndef DNN_COLS
+`define DNN_COLS 12
+`endif
+
 package dnn_pkg;
 
   // ---------------- Array geometry ----------------
-  parameter int ROWS        = 12;   // reduction dimension K per tile
-  parameter int COLS        = 12;   // output channels N per tile
+  parameter int ROWS        = `DNN_ROWS;   // reduction dimension K per tile (spec: 12)
+  parameter int COLS        = `DNN_COLS;   // output channels N per tile (spec: 12)
   parameter int MAX_TENANTS = 4;    // design for N tenants, verify/demo 2
 
   // ---------------- Data widths ----------------
