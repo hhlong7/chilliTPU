@@ -1,0 +1,9 @@
+design  m2
+variant 0
+commit  ab25288-dirty
+vivado  2026.1
+board   digilentinc.com:zybo-z7-20:part0:1.2
+fclk    50 MHz
+date    2026-12-09 00:56
+WNS     2.838643 ns (setup)
+WHS     0.016260 ns (hold)
