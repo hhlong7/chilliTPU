@@ -1,7 +1,8 @@
 # Board runbook: from the Mac to the M3 and M4 gates
 
 One pass through everything that needs Vivado, Vitis and the Zybo Z7-20, with what each step
-should print. Follow it top to bottom. **Bold** numbers are the ones the gates check.
+should print. **On Windows without a Mac, follow [`board-windows.md`](board-windows.md) instead**
+(the commands that ran on the first board bring-up). Follow it top to bottom. **Bold** numbers are the ones the gates check.
 
 Gates: **M3** = the `m2` bitstream prints PASS on the board with cycle counts.
 **M4** = the `paper` and `ours` bitstreams print PASS. The board's CYCLES must equal the RTL

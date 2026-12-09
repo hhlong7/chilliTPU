@@ -18,6 +18,7 @@ Before the board: `make fw-sim VARIANT=0` (M2), `1` (paper), `2` (ours). The UAR
 ## On the PC: build, run, capture
 
 Full checklist with expected output: [`docs/board-runbook.md`](../docs/board-runbook.md).
+On a Windows PC from a fresh clone: [`docs/board-windows.md`](../docs/board-windows.md).
 
 The two generated headers must exist first: `python3 scripts/gen_regs.py`, `make vectors`,
 `python3 scripts/export_fw_vectors.py` (or copy them from the Mac). `DNN_BASEADDR` defaults to

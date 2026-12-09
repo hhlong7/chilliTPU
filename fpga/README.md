@@ -46,6 +46,7 @@ Each puts `mt_top` at `0x4000_0000` (4 KB, register map in `docs/regmap.md`) on 
 50 MHz by default (a second argument sets it in MHz; cycle counts do not depend on it).
 
 Step by step, with what each step prints: [`docs/board-runbook.md`](../docs/board-runbook.md).
+On a Windows PC from a fresh clone: [`docs/board-windows.md`](../docs/board-windows.md).
 In short:
 
 1. On the Mac: `make pc-bundle`, and unpack `build/pc_bundle.tar.gz` at the repo root on the PC
