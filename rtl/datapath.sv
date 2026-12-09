@@ -139,10 +139,15 @@ module datapath #(
     .clk, .rst_n, .advance, .in_valid(feed_valid), .in_ready(unused_skew_ready), .in_data(x),
     .out_valid(unused_skew_valid), .out_data(skewed)
   );
+  logic [COLS-1:0] unused_w_request, unused_w_tile_ready;
+  logic [0:0] unused_a_request;
   systolic_array #(.ROWS(ROWS), .COLS(COLS), .DATA_W(DATA_W)) array_core (
     .clk, .rst_n, .en(advance), .w_load(state == LOAD && w_read_valid),
     .w_swap(state == SWAP), .w_in(weights), .w_out(unused_w_out), .a_in(skewed),
-    .a_out(unused_a_out), .mul_en_in(mul_en), .mul_en_out(unused_mul_en_out), .psum_out(partial)
+    .a_out(unused_a_out), .mul_en_in(mul_en), .mul_en_out(unused_mul_en_out), .psum_out(partial),
+    // buffered feeds unused: weights load through w_in/w_load, X through a_in (ACT_BANKS = 0)
+    .w_feed_en('0), .w_valid('0), .w_request(unused_w_request), .w_tile_ready(unused_w_tile_ready), .w_commit('0),
+    .a_feed_en('0), .a_start_col('0), .a_valid('0), .a_feed('{default: '{default: '0}}), .a_request(unused_a_request)
   );
   deskew_buf #(.COLS(COLS)) deskew (
     .clk, .rst_n, .advance, .in_valid(deskew_window), .in_ready(unused_deskew_ready), .in_data(partial),
