@@ -8,6 +8,7 @@
 #   <design>.bit, <design>.xsa   bitstream, and hardware export for Vitis
 #   reports/                     timing, utilization, power, pin placement
 #   build_info.txt               git commit, Vivado version, FCLK, timing summary
+#   ps7_init.tcl                 PS setup for xsdb (fw/vitis/run.tcl, the JTAG fallback fpga/jtag/)
 #   vivado/                      the project: open vivado/<design>.xpr in the GUI to look around
 #
 # Designs (pick one with -tclargs <design>):
@@ -145,6 +146,20 @@ if {[get_property PROGRESS [get_runs impl_1]]  ne "100%"} { error "build.tcl: im
 set run [get_property DIRECTORY [get_runs impl_1]]
 file copy -force [file join $run $top.bit] [file join $out $design.bit]
 write_hw_platform -fixed -include_bit -force [file join $out $design.xsa]
+
+# ps7_init.tcl (PS clocks, DDR, PS-PL level shifters) from the Zynq IP's output products, so
+# xsdb can start the PS without a Vitis platform (fw/vitis/run.tcl, fpga/jtag/<design>.tcl)
+proc find_file {dir name} {
+  foreach f [glob -nocomplain -directory $dir -types f $name] { return $f }
+  foreach d [glob -nocomplain -directory $dir -types d *] {
+    set f [find_file $d $name]
+    if {$f ne ""} { return $f }
+  }
+  return ""
+}
+set ps7_init [find_file [file join $out vivado] ps7_init.tcl]
+if {$ps7_init eq ""} { error "build.tcl: ps7_init.tcl not found under $out/vivado" }
+file copy -force $ps7_init [file join $out ps7_init.tcl]
 
 file mkdir [file join $out reports]
 foreach {src dst} {timing_summary_routed timing utilization_placed utilization power_routed power io_placed pins} {

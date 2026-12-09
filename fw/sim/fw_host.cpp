@@ -9,7 +9,9 @@
 // Two more modes, for the JTAG-to-AXI fallback (scripts/gen_jtag_tcl.py):
 //   +record=<file>   run the firmware and write every bus access to <file>:
 //                      W <addr> <data>      write
-//                      R <addr> <data>      read, with the value the RTL returned
+//                      R <addr> <data> [<mask>]  read, with the value the RTL returned; with a
+//                                           mask, only those bits must match (STATUS's slice
+//                                           counts are live values, so they are masked out)
 //                      P <addr> <mask>      reads of <addr> repeated until (value & mask) != 0
 //                      M <text>             a line the firmware printed, in order
 //   +replay=<file>   no firmware: run <file> against the RTL with random idle clocks between
@@ -34,6 +36,12 @@ static FILE *rec;                 // +record file, or null
 static uint32_t poll_addr = ~0u;  // address of the STATUS poll in progress (record mode)
 
 static const uint32_t STATUS_ADDR = DNN_STATUS_ADDR, STATUS_DONE_MASK = DNN_STATUS_DONE_MASK;
+static const uint32_t STATUS_STABLE = ~(DNN_STATUS_COUNT_A_MASK | DNN_STATUS_COUNT_B_MASK);
+
+static void record_read(uint32_t ofs, uint32_t d) {
+    if (ofs == STATUS_ADDR) std::fprintf(rec, "R %03x %08x %08x\n", ofs, d & STATUS_STABLE, STATUS_STABLE);
+    else                    std::fprintf(rec, "R %03x %08x\n", ofs, d);
+}
 
 // Clock is low between calls, so after eval() the outputs match the inputs set so far.
 static void tick() {
@@ -100,10 +108,10 @@ extern "C" uint32_t dnn_rd(uint32_t ofs) {
             if (poll_addr != ofs) std::fprintf(rec, "P %03x %08x\n", ofs, STATUS_DONE_MASK);
             poll_addr = ofs;
         } else if (ofs == STATUS_ADDR && poll_addr == ofs) {
-            std::fprintf(rec, "R %03x %08x\n", ofs, d);   // the read that saw DONE
+            record_read(ofs, d);                            // the read that saw DONE
             poll_addr = ~0u;
         } else {
-            std::fprintf(rec, "R %03x %08x\n", ofs, d);
+            record_read(ofs, d);
             poll_addr = ~0u;
         }
     }
@@ -136,24 +144,25 @@ extern "C" int fw_print(const char *fmt, ...) {
 static int replay(const char *path) {
     FILE *f = std::fopen(path, "r");
     if (!f) { std::fprintf(stderr, "fw_host: cannot open %s\n", path); return 2; }
-    char kind, text[512];
+    char line[600];
     unsigned long n = 0, mismatches = 0;
     srand(12345);
-    while (std::fscanf(f, " %c", &kind) == 1) {
+    while (std::fgets(line, sizeof line, f)) {
+        char kind = line[0];
+        if (kind == '\n' || kind == 0) continue;
         for (int i = rand() % 8; i > 0; i--) tick();          // a slower, irregular bus
         if (kind == 'M') {
-            if (!std::fgets(text, sizeof text, f)) break;
-            std::fputs(text[0] == ' ' ? text + 1 : text, stdout);
+            std::fputs(line[1] == ' ' ? line + 2 : line + 1, stdout);
             continue;
         }
-        unsigned a, d;
-        if (std::fscanf(f, "%x %x", &a, &d) != 2) { std::fprintf(stderr, "fw_host: bad line in %s\n", path); return 2; }
+        unsigned a, d, mask = 0xFFFFFFFFu;
+        if (std::sscanf(line + 1, "%x %x %x", &a, &d, &mask) < 2) { std::fprintf(stderr, "fw_host: bad line in %s: %s", path, line); return 2; }
         n++;
         if (kind == 'W') bus_wr(a, d);
         else if (kind == 'R') {
             uint32_t got = bus_rd(a);
-            if (got != d && mismatches++ < 10)
-                std::printf("fw_host: replay mismatch at access %lu: read 0x%03x = %08x, recorded %08x\n", n, a, got, d);
+            if ((got & mask) != (d & mask) && mismatches++ < 10)
+                std::printf("fw_host: replay mismatch at access %lu: read 0x%03x = %08x, recorded %08x (mask %08x)\n", n, a, got, d, mask);
         } else if (kind == 'P') {
             while (!(bus_rd(a) & d)) for (int i = rand() % 50; i > 0; i--) tick();
         } else { std::fprintf(stderr, "fw_host: unknown line kind '%c'\n", kind); return 2; }
