@@ -20,10 +20,10 @@
 module systolic_array #(
   parameter int ROWS   = 12,
   parameter int COLS   = 12,
-  parameter int DATA_W = 32,
+  parameter int DATA_W = 8,     // INT8 (dnn_pkg::DATA_W); 32 only for the buffered-feed experiment
   // Keep at least 32 bits, with room for a full product from each row.
   parameter int PSUM_W = (2 * DATA_W + $clog2(ROWS) > 32) ? 2 * DATA_W + $clog2(ROWS) : 32,
-  parameter int ACT_BANKS = 12,
+  parameter int ACT_BANKS = 0,  // 0 = direct feed (what datapath and dnn_core use); 12 = buffered feed
   localparam int BANK_PORTS = (ACT_BANKS > 0) ? ACT_BANKS : 1,
   localparam int COL_IDX_W = (COLS > 1) ? $clog2(COLS) : 1
 ) (
