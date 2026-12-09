@@ -29,7 +29,7 @@ RTL_SRCS := $(filter-out $(RTL_PKG),$(wildcard rtl/*.sv))
 # UNUSED* waivers are only for the skeleton stubs; remove them once modules are implemented.
 LINT_FLAGS ?= -Wall -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM
 
-.PHONY: help hooks vectors regs train test-py sim sim-xsim lint bitstream fw fw-vectors fw-sim report clean
+.PHONY: help hooks vectors regs train test-py sim sim-xsim lint bitstream fw fw-vectors fw-sim presynth report clean
 
 help:
 	@echo "make hooks            install git hooks (blocks direct pushes to main); run once per clone"
@@ -45,6 +45,7 @@ help:
 	@echo "make fw               (Vivado PC) build the Vitis app"
 	@echo "make fw-vectors       write fw/src/vectors_lenet.h (LeNet-5 as C arrays) for the firmware"
 	@echo "make fw-sim VARIANT=v run the board firmware against Verilated mt_top (v = 0 M2, 1 paper, 2 ours)"
+	@echo "make presynth        ESTIMATED resources of dnn_core, m2, paper, ours (sv2v + Yosys, no Vivado)"
 	@echo "make report           build tables/plots from results (sw/py/analyze.py)"
 	@echo "make clean            remove build/ and vectors/"
 	@echo "envs with a files.f:  $(ALL_TBS)"
@@ -132,9 +133,18 @@ fw-sim: $(REGS_PKG) $(FW_VEC)
 	$(CC) -O2 -std=c11 -Wall -Wextra -Werror -DDNN_HOST_SIM -Dmain=fw_main -Ifw/src -c fw/src/main.c -o $(FW_SIM)/fw_main.o
 	$(CC) -O2 -std=c11 -Wall -Wextra -Werror -DDNN_HOST_SIM -Ifw/src -c fw/src/dnn_driver.c -o $(FW_SIM)/fw_driver.o
 	$(VERILATOR) --cc --exe --build -O2 -j 0 -Wno-fatal -Wno-lint -Wno-style --quiet \
-	  --top-module mt_top -GVARIANT=$(VARIANT) --Mdir $(FW_SIM)/obj $(FW_RTL) fw/sim/fw_host.cpp \
+	  --top-module mt_top -GVARIANT=$(VARIANT) --Mdir $(FW_SIM)/obj $(FW_RTL) fw/sim/fw_host.cpp -CFLAGS -I$(abspath fw/src) \
 	  -LDFLAGS "$(abspath $(FW_SIM)/fw_main.o) $(abspath $(FW_SIM)/fw_driver.o)" -o fw_host >/dev/null
-	$(FW_SIM)/obj/fw_host | tee $(FW_SIM)/uart.log
+	$(FW_SIM)/obj/fw_host +record=$(FW_SIM)/bus.txt | tee $(FW_SIM)/uart.log
+
+# ESTIMATED area on the Mac; Vivado's reports are the real numbers (fpga/build/<design>/).
+presynth: $(REGS_PKG)
+	@rc=0; \
+	$(PYTHON) scripts/presynth.py dnn_core --name dnn_core || rc=1; \
+	$(PYTHON) scripts/presynth.py mt_top VARIANT=0 --name m2 || rc=1; \
+	$(PYTHON) scripts/presynth.py mt_top VARIANT=1 --name paper || rc=1; \
+	$(PYTHON) scripts/presynth.py mt_top VARIANT=2 --name ours || rc=1; \
+	exit $$rc
 
 report:
 	$(PYTHON) sw/py/analyze.py

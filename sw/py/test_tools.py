@@ -126,6 +126,103 @@ class TestGenRegs(unittest.TestCase):
         self.assertEqual([r.offset for r in data], [data[0].offset + 4 * i for i in range(len(data))])
 
 
+_uspec = importlib.util.spec_from_file_location("uart_log", REPO / "scripts" / "uart_log.py")
+uart_log = importlib.util.module_from_spec(_uspec)
+_uspec.loader.exec_module(uart_log)
+
+
+_pspec = importlib.util.spec_from_file_location("presynth", REPO / "scripts" / "presynth.py")
+presynth = importlib.util.module_from_spec(_pspec)
+_pspec.loader.exec_module(presynth)
+
+
+class TestPresynth(unittest.TestCase):
+
+    STAT = textwrap.dedent("""
+        === pe ===
+             40   LUT6
+             32   FDRE
+              2   DSP48E1
+        === top ===
+              7   LUT3
+              1   RAMB18E1
+        === design hierarchy ===
+                +----------Count including submodules.
+           1000 top
+             10   pe
+             47   LUT3
+            400   LUT6
+            320   FDRE
+             20   DSP48E1
+              3   RAMB18E1
+              2   RAMB36E1
+              4   RAM32M
+              1   LDCE
+    """)
+
+    def test_counts_only_design_totals(self):
+        r = presynth.parse_stat(self.STAT)
+        # the per-module sections (40 LUT6, 7 LUT3, ...) must not be added on top
+        self.assertEqual((r["lut"], r["ff"], r["dsp"]), (447, 320, 20))
+        self.assertEqual((r["ramb36"], r["ramb18"], r["lutram"], r["latches"]), (2, 3, 4, 1))
+
+    def test_single_module_report(self):
+        r = presynth.parse_stat("=== top ===\n     5   LUT2\n     3   FDSE\n")
+        self.assertEqual((r["lut"], r["ff"]), (5, 3))
+
+
+class TestUartLog(unittest.TestCase):
+
+    def run_capture(self, chunks: list[bytes]):
+        import io
+        feed = list(chunks)
+        reader = uart_log.LineReader(lambda t: feed.pop(0) if feed else b"")
+        out = io.StringIO()
+        return uart_log.capture(reader, out, timeout=0.05), out.getvalue()
+
+    def test_stops_on_pass_and_joins_split_lines(self):
+        rc, text = self.run_capture([b"variant 2\r\nRESULT design=ours-equal wor", b"kload=lenet_x2 cycles=15662 pass=1\r\n",
+                                     b"PASS board variant=2 failures=0\r\n", b"after the end\n"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(text.splitlines(), ["variant 2", "RESULT design=ours-equal workload=lenet_x2 cycles=15662 pass=1",
+                                             "PASS board variant=2 failures=0"])
+
+    def test_fail_and_timeout(self):
+        self.assertEqual(self.run_capture([b"FAIL board variant=1 failures=2\n"])[0], 1)
+        rc, text = self.run_capture([b"variant 0\n", b"half a li"])
+        self.assertEqual(rc, 2)
+        self.assertIn("no output", text)
+
+    def test_pty_end_to_end(self):
+        """The real port path (POSIX tty, no pyserial) on a pseudo-terminal, fed a fw-sim log."""
+        if sys.platform == "win32":
+            self.skipTest("POSIX only")
+        import os
+        import threading
+        import termios
+        import tty
+        master, slave = os.openpty()
+        attrs = termios.tcgetattr(slave)          # raw before any byte, as when the logger is
+        tty.cfmakeraw(attrs)                      # started before the board runs (the runbook order)
+        termios.tcsetattr(slave, termios.TCSANOW, attrs)
+        lines = ["chilliTPU M4 board test", "variant 1",
+                 "RESULT design=paper workload=lenet_x2 cycles=30216 cycles_a=30175 cycles_b=30216 pass=1",
+                 "PASS board variant=1 failures=0"]
+        writer = threading.Thread(target=lambda: [os.write(master, (l + "\r\n").encode()) for l in lines])
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "paper.log"
+            writer.start()
+            rc = uart_log.main([os.ttyname(slave), "paper", "--timeout", "5", "--out", str(out)])
+            writer.join()
+            got = out.read_text().splitlines()
+            board = analyze.parse_board_logs(Path(d))
+        os.close(master)
+        self.assertEqual(rc, 0)
+        self.assertTrue(got[0].startswith("# uart_log: design=paper"))
+        self.assertEqual(got[1:], lines)
+        self.assertEqual(board[("paper", "lenet_x2")], {"cycles": 30216, "pass": True})
+
+
 class TestAnalyze(unittest.TestCase):
 
     def test_board_log(self):

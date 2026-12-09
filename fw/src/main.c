@@ -17,7 +17,11 @@
 #include "dnn_regs.h"
 #include "vectors_lenet.h"
 
-#ifdef __has_include
+#ifdef DNN_HOST_SIM           /* make fw-sim: fw/sim/fw_host.cpp prints and records the lines */
+int fw_print(const char *fmt, ...);
+#define PRINT fw_print
+#endif
+#if defined(__has_include) && !defined(PRINT)
 #if __has_include("xil_printf.h")
 #include "xil_printf.h"
 #define PRINT xil_printf
