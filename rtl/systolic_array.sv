@@ -2,13 +2,14 @@
 // Rows reduce K; columns produce N. Activations move right; weights,
 // partial sums, and Mul_En move down.
 //
-// A packed activation beat carries one word per row. The array buffers and
-// skews the words before feeding the leftmost PEs. A packed weight beat
-// carries one word per column. Word zero is in the low bits. Each beat
-// transfers on a rising edge with its ready && valid high.
+// A packed activation beat carries one INT8 per row and a packed weight beat
+// carries one INT8 per column. Lane zero is in the low bits. Wider lanes
+// carry the operand in their low byte. Each beat transfers on a rising
+// edge with its ready && valid high.
 //
 // Counting its first PE advance as 0, the same sample reaches PE (r,c) at
-// r + c advances. Bottom results are staggered by column index.
+// r + c advances. Bottom results are staggered by column index and saturate
+// to the signed output range after accumulation.
 //
 // All datapath PEs and row skew stages share en. Weight loading ignores en.
 // Send ROWS weight beats bottom row first. The final weight transfer closes
@@ -20,9 +21,8 @@
 module systolic_array #(
   parameter int ROWS   = 12,
   parameter int COLS   = 12,
-  parameter int DATA_W = 32,
-  // Keep at least 32 bits, with room for a full product from each row.
-  parameter int PSUM_W = (2 * DATA_W + $clog2(ROWS) > 32) ? 2 * DATA_W + $clog2(ROWS) : 32
+  parameter int DATA_W = 8,  // FIFO lane width
+  parameter int PSUM_W = 8   // Column output width
 ) (
   input  logic                      clk,
   input  logic                      rst_n,
@@ -45,10 +45,13 @@ module systolic_array #(
     $error("systolic_array: ROWS and COLS must both be positive");
   end
 
+  localparam int OPERAND_W = 8;
+  localparam int ACCUM_W = 2 * OPERAND_W + $clog2(ROWS);
+
   // Include the boundary at index zero and the output after the last PE.
-  logic signed [DATA_W-1:0] a_link [0:ROWS-1][0:COLS];
-  logic signed [DATA_W-1:0] w_link [0:ROWS][0:COLS-1];
-  logic signed [PSUM_W-1:0] p_link [0:ROWS][0:COLS-1];
+  logic signed [OPERAND_W-1:0] a_link [0:ROWS-1][0:COLS];
+  logic signed [OPERAND_W-1:0] w_link [0:ROWS][0:COLS-1];
+  logic signed [ACCUM_W-1:0] p_link [0:ROWS][0:COLS-1];
   logic                    m_link [0:ROWS][0:COLS-1];
   logic                    w_pending, w_last_slot, w_full, w_activate, w_active;
   logic                    w_take, a_take, a_pending, switch_pending;
@@ -104,11 +107,11 @@ module systolic_array #(
   generate
     // One ingress register per column feeding its ROWS shadow weights.
     for (genvar c = 0; c < COLS; c++) begin : g_weight_buffers
-      logic signed [DATA_W-1:0] weight_q;
+      logic signed [OPERAND_W-1:0] weight_q;
 
       assign w_link[0][c] = weight_q;
       always_ff @(posedge clk) begin
-        if (w_take) weight_q <= w_in[c*DATA_W +: DATA_W];
+        if (w_take) weight_q <= OPERAND_W'($signed(w_in[c*DATA_W +: DATA_W]));
       end
     end
   endgenerate
@@ -116,16 +119,16 @@ module systolic_array #(
   generate
     // Capture the FIFO beat together, then delay row r by r enabled advances.
     for (genvar r = 0; r < ROWS; r++) begin : g_activation_buffers
-      logic signed [DATA_W-1:0] activation_q;
-      wire signed [DATA_W-1:0] skew [0:r];
+      logic signed [OPERAND_W-1:0] activation_q;
+      wire signed [OPERAND_W-1:0] skew [0:r];
 
       always_ff @(posedge clk) begin
-        if (a_take) activation_q <= a_feed[r*DATA_W +: DATA_W];
+        if (a_take) activation_q <= OPERAND_W'($signed(a_feed[r*DATA_W +: DATA_W]));
       end
       assign skew[0] = a_pending ? activation_q : '0;
 
       for (genvar stage = 1; stage <= r; stage++) begin : g_delay
-        logic signed [DATA_W-1:0] delayed;
+        logic signed [OPERAND_W-1:0] delayed;
         always_ff @(posedge clk) begin
           if (!rst_n)  delayed <= '0;
           else if (en) delayed <= skew[stage-1];
@@ -151,7 +154,17 @@ module systolic_array #(
     assign unused_column_end = &{w_link[ROWS][j], m_link[ROWS][j]};
     assign p_link[0][j] = '0;
     assign m_link[0][j] = a_valid_link[j];
-    assign psum_out[j] = p_link[ROWS][j];
+
+    // Saturate the completed sum so large products can cancel across rows.
+    if (PSUM_W < ACCUM_W) begin : g_saturate_output
+      localparam logic signed [PSUM_W-1:0] PSUM_MAX = {1'b0, {(PSUM_W-1){1'b1}}};
+      localparam logic signed [PSUM_W-1:0] PSUM_MIN = ~PSUM_MAX;
+      assign psum_out[j] = (p_link[ROWS][j] > ACCUM_W'(PSUM_MAX)) ? PSUM_MAX :
+                           (p_link[ROWS][j] < ACCUM_W'(PSUM_MIN)) ? PSUM_MIN :
+                           PSUM_W'(p_link[ROWS][j]);
+    end else begin : g_full_output
+      assign psum_out[j] = PSUM_W'(p_link[ROWS][j]);
+    end
   end
 
   for (genvar i = 0; i < ROWS; i++) begin : row_loop
@@ -160,8 +173,8 @@ module systolic_array #(
 
     for (genvar j = 0; j < COLS; j++) begin : col_loop
       pe #(
-        .DATA_W(DATA_W),
-        .PSUM_W(PSUM_W)
+        .DATA_W(OPERAND_W),
+        .PSUM_W(ACCUM_W)
       ) pe_inst (
         .clk(clk),
         .rst_n(rst_n),
