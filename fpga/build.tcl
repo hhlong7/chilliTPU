@@ -105,7 +105,10 @@ apply_bd_automation -rule xilinx.com:bd_rule:axi4 \
   $slave
 # automation can't tell which clock rst_n belongs to, so wire it by hand
 set rst [get_bd_pins -of_objects [get_bd_cells -filter {VLNV =~ *proc_sys_reset*}] -filter {NAME == peripheral_aresetn}]
-connect_bd_net $rst [get_bd_pins dut_0/rst_n]
+# mt_top_wrap's interface attributes let the automation wire rst_n itself; smoke_regs needs it by hand
+if {[llength [get_bd_nets -quiet -of_objects [get_bd_pins dut_0/rst_n]]] == 0} {
+  connect_bd_net $rst [get_bd_pins dut_0/rst_n]
+}
 
 if {!$is_mt} {
   create_bd_cell -type module -reference smoke_blink smoke_blink_0
