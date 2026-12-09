@@ -96,11 +96,11 @@ Do not start a milestone's RTL until the previous gate passes. Python and FPGA-p
 - [x] Layer settings in `spec/regmap.yaml`: M, KT, NT, N, X/W/bias/Y bases, scale, shift, relu, start/busy/done, CYCLES (the `dnn_core` config ports)
 - [x] Host buffer adapter (in `mt_top`): 32-bit AXI-Lite words <-> native 96/384-bit buffer words (`docs/datapath.md`), written only while `busy = 0`
 - [x] `dnn_top.sv` = `axil_regs` + buffer adapter + `dnn_core`, with its system env: built as `mt_top` VARIANT 0 (`tb/mt_top`)
-- [ ] First Vivado synthesis of `dnn_core`: utilization and timing at 125 MHz
-- [x] `fpga/build.tcl`: batch-mode block design, synth, impl, bitstream, XSA, reports (smoke run on Vivado; `m2`/`paper`/`ours` not run yet)
-- [x] Vitis bare-metal app: loads vectors, runs, compares, prints PASS/FAIL + cycle counts over UART (115200) — `fw/src`, passes against the RTL with `make fw-sim`; not run on the board yet
-- [x] Fallback if Vitis blocks us: xsdb replays the firmware's recorded bus traffic over JTAG (`make jtag-tcl`, `fpga/jtag/<design>.tcl`; checked against the RTL, not run on the board yet). Not the JTAG-to-AXI Master: the PL clock comes from the PS, so xsdb must start the PS anyway. No ILA/VIO.
-- **Gate:** the same vectors used in M2 PASS on the board, with cycle counts.
+- [x] First Vivado synthesis of `dnn_core`: utilization and timing at 125 MHz — 15,697 LUT, 49.5 BRAM36, 4 DSP; 125 MHz missed by 2.46 ns (requantize path, about 95 MHz max), so the board runs at 50 MHz (`results/vivado/synth_dnn_core/`)
+- [x] `fpga/build.tcl`: batch-mode block design, synth, impl, bitstream, XSA, reports (all four built; `m2`/`paper`/`ours` meet timing at 50 MHz with about 3 ns of setup slack)
+- [x] Vitis bare-metal app: loads vectors, runs, compares, prints PASS/FAIL + cycle counts over UART (115200) — `fw/src`, passes against the RTL with `make fw-sim` and on the board (`results/board/`)
+- [x] Fallback if Vitis blocks us: xsdb replays the firmware's recorded bus traffic over JTAG (`make jtag-tcl`, `fpga/jtag/<design>.tcl`; checked against the RTL; not needed, Vitis worked). Not the JTAG-to-AXI Master: the PL clock comes from the PS, so xsdb must start the PS anyway. No ILA/VIO.
+- **Gate:** the same vectors used in M2 PASS on the board, with cycle counts. **Passed 2026-12-09:** `m2` bitstream, 42,864 / 21,432 cycles, equal to simulation (`results/board/m2.log`).
 
 ### M4 — Partitioning and improvements (Weeks 3–4, core RTL done together)
 - [x] `part_ctrl.sv` paper-style mode (2 + 2, one shared X stream), plus sequential and equal modes
@@ -109,14 +109,14 @@ Do not start a milestone's RTL until the previous gate passes. Python and FPGA-p
 - [x] Improvements: fused output stage (3 lanes per slice), shadow weight registers (load overlap), per-partition feed injection. Idle-partition gating: a free slice is frozen (en = 0); no clock gating.
 - [x] SVA: partitions never overlap; slices change hands only when drained; a slice's controls and Y writes come only from its owner; one X stream in paper mode
 - **Gate:** two concurrent networks PASS bit for bit in simulation, then on the board.
-- **Status (2026-12-08):** simulation gate passed on `hhlong7/m4` (`make sim TB=mt_core`). Two LeNet-5: 15,661 cycles vs 42,844 on the M2 core (`results/m4.md`). Board run and synthesis not done.
+- **Status (2026-12-09): gate passed on the board.** `paper` and `ours` bitstreams PASS bit for bit with the simulated cycle counts: two LeNet-5 in 15,662 cycles (ours) vs 30,216 (paper, 1.93x) and 42,864 (M2, 2.74x). `ours` costs 251 LUTs over `paper` (`results/report.md`).
 
 \* Per-partition feed injection moves up to first place if M1 confirms the shared-feed cap.
 
 ### M5 — Evaluation and write-up (Week 4, everyone)
-- [ ] Same workloads on three versions: sequential, paper-faithful partitioning, ours
-- [ ] Array size sweep: 8×8, 12×12, 14×14 (utilization/timing at minimum; board runs if time) — sim bit exact and cycles + Yosys estimates done (`results/sweep.md`); Vivado synthesis on the PC still to run
-- [ ] Results table with **measured** and **estimated** columns kept separate (section 8) — `make report` has the tables; waits for the board and Vivado numbers
+- [x] Same workloads on three versions: sequential, paper-faithful partitioning, ours — on the board (`results/report.md`)
+- [x] Array size sweep: 8×8, 12×12, 14×14 (utilization/timing at minimum; board runs if time) — sim bit exact, cycles and Vivado synthesis (`results/sweep.md`); no board runs
+- [x] Results table with **measured** and **estimated** columns kept separate (section 8) — `results/report.md` (`make report`)
 - [ ] Report + slides + demo script
 
 ---

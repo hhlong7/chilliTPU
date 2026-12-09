@@ -70,9 +70,9 @@ if {[catch {
         write_checkpoint -force [file join $out_dir ${top}_synth.dcp]
         write_verilog -force -mode funcsim [file join $out_dir ${top}_synth.v]
         write_xdc -force [file join $out_dir ${top}_synth.xdc]
-        close_project
         set latches [llength [all_latches]]
         if {$latches != 0} { error "$top: $latches latches inferred" }
+        close_project
         puts "PASS synthesis.$tag"
     }
 } message]} {

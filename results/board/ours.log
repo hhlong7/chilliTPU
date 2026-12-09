@@ -1,0 +1,13 @@
+# uart_log: design=ours port=COM3 commit=56fda5f-dirty date=2026-12-09 01:36
+
+chilliTPU M4 board test
+variant 2
+RESULT design=ours-equal workload=lenet_x2 cycles=15662 cycles_a=15662 cycles_b=15662 pass=1
+RESULT design=ours-equal workload=lenet_x1 cycles=11216 cycles_a=11216 cycles_b=0 pass=1
+RESULT design=ours-dyn workload=lenet_x2 cycles=15662 cycles_a=15662 cycles_b=15662 pass=1
+RESULT design=ours-dyn workload=lenet_x1 cycles=11216 cycles_a=11216 cycles_b=0 pass=1
+RESULT design=ours-seq workload=lenet_x2 cycles=22431 cycles_a=11216 cycles_b=22431 pass=1
+RESULT design=ours-seq workload=lenet_x1 cycles=11216 cycles_a=11216 cycles_b=0 pass=1
+RESULT design=ours-equal-noov workload=lenet_x2 cycles=27365 cycles_a=27365 cycles_b=27365 pass=1
+RESULT design=ours-equal-noov workload=lenet_x1 cycles=17131 cycles_a=17131 cycles_b=0 pass=1
+PASS board variant=2 failures=0

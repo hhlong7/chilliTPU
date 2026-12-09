@@ -1,0 +1,9 @@
+design  paper
+variant 1
+commit  56fda5f
+vivado  2026.1
+board   digilentinc.com:zybo-z7-20:part0:1.2
+fclk    50 MHz
+date    2026-12-09 01:11
+WNS     3.669676 ns (setup)
+WHS     0.007497 ns (hold)

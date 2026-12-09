@@ -172,7 +172,7 @@ jtag-tcl:
 # repo root on the PC: tar -xzf pc_bundle.tar.gz (docs/board-runbook.md).
 PC_FILES := $(REGS_PKG) fw/src/dnn_regs.h $(FW_VEC) fpga/jtag
 pc-bundle: $(REGS_PKG) $(FW_VEC) jtag-tcl
-	tar -czf build/pc_bundle.tar.gz $(PC_FILES)
+	COPYFILE_DISABLE=1 tar -czf build/pc_bundle.tar.gz $(PC_FILES)   # no macOS ._ files
 	@ls -lh build/pc_bundle.tar.gz
 	@echo "pc-bundle: generated at commit $(shell git rev-parse --short HEAD)"
 

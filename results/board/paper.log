@@ -1,0 +1,7 @@
+# uart_log: design=paper port=COM3 commit=56fda5f-dirty date=2026-12-09 01:31
+
+chilliTPU M4 board test
+variant 1
+RESULT design=paper workload=lenet_x2 cycles=30216 cycles_a=30175 cycles_b=30216 pass=1
+RESULT design=paper workload=lenet_x1 cycles=17131 cycles_a=17131 cycles_b=0 pass=1
+PASS board variant=1 failures=0
