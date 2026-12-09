@@ -19,7 +19,7 @@ Time: about 45 minutes the first time, most of it the bitstream build (about 10 
 ```text
 git clone https://github.com/hhlong7/chilliTPU.git
 cd chilliTPU
-py -m pip install numpy pyyaml pyserial
+py -m pip install numpy pyyaml pyserial matplotlib
 ```
 
 If `git log` or `git diff` prints `'xterm-ghostty': unknown terminal type`, run
@@ -144,6 +144,26 @@ partitioning** vs 30,216 for the paper's (1.93x) and 42,864 one after the other 
 
 To compare, repeat steps 5, 6 and 8 with `paper` (30216 / 17131 cycles) and `m2` (42864 / 21432).
 A board that is already built and set up only needs step 8 (run window 1 first, then window 2).
+
+## 9. See what the network computed
+
+After the RESULT lines, the app prints every layer's output as read back from the chip
+(`DUMP ...` and `Y ...` lines, about 2.5 s), and the logger saves them in the same log. Then:
+
+```text
+py scripts/show_layers.py --log results/board/ours.log
+```
+
+It compares each layer byte for byte with the golden model (`conv1: 3456 bytes, 0 differ (bit
+exact)` ...), prints the network's answer, and draws a figure in `results\figures\`:
+
+```text
+fc3 scores: [-16, -9, 15, 13, -41, -41, -95, 78, -9, 11] -> predicted digit 7
+```
+
+The input is a 28x28 handwritten digit; the output is 10 scores, one per digit 0-9, and the
+highest is the answer. The figure shows the input, the conv feature maps, and the scores. Without
+`--log`, the script draws the expected outputs instead (no board needed).
 
 ## Optional: see how the core is wired (Vivado schematic)
 
