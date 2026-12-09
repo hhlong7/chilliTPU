@@ -22,10 +22,10 @@
 //             still forwards a and psum.
 //
 // Rules: synthesizable only, no initial blocks or delays, synchronous active-low
-// reset, every output registered.
+// reset, every output registered. Parameter defaults come from dnn_pkg.
 module pe #(
-  parameter int DATA_W = 32,
-  parameter int PSUM_W = (DATA_W > 16) ? 2 * DATA_W : 32
+  parameter int DATA_W = dnn_pkg::DATA_W,
+  parameter int PSUM_W = dnn_pkg::PSUM_W
 ) (
   input  logic                      clk,
   input  logic                      rst_n,

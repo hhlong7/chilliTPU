@@ -1,0 +1,5 @@
+# Tests that `make sim TB=mt_core` runs: one "<uvm_test_name> <seed>" per line.
+mt_one_test 1
+mt_two_test 1
+mt_two_test 7
+mt_net_test 1

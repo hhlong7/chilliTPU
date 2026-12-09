@@ -11,6 +11,8 @@ module tb_top;
   systolic_array_if vif(clk);
   dnn_pkg::data_t skewed [dnn_pkg::ROWS];
   dnn_pkg::psum_t partial [dnn_pkg::COLS];
+  dnn_pkg::data_t no_b_feed [dnn_pkg::ROWS];
+  assign no_b_feed = '{default: '0};
 
   skew_buf skew (
     .clk(clk), .rst_n(vif.rst_n), .advance(vif.advance),
@@ -21,7 +23,7 @@ module tb_top;
   systolic_array array_dut (
     .clk(clk), .rst_n(vif.rst_n), .en(vif.advance),
     .w_load(vif.w_load), .w_swap(vif.w_swap), .w_in(vif.weights), .w_out(),
-    .a_in(skewed), .a_out(), .mul_en_in(vif.mul_en), .mul_en_out(),
+    .a_in(skewed), .b_in(no_b_feed), .feed_b(1'b0), .a_out(), .mul_en_in(vif.mul_en), .mul_en_out(),
     .psum_out(partial)
   );
 

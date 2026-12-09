@@ -91,31 +91,32 @@ Do not start a milestone's RTL until the previous gate passes. Python and FPGA-p
 - **Status (2026-12-01):** passed in simulation. `tb/dnn_core` runs the 23 layer cases and the 5 real LeNet-5 layers (batch 1) bit exact, with tile_ctrl issuing the commands.
 
 ### M3 — Board bring-up (Weeks 2–3)
-- [ ] Week 1: Vivado smoke test (LED + one AXI-Lite register read/write from the Arm core) — Andrew
-- [ ] `axil_regs.sv` generated from `spec/regmap.yaml` — Carter
-- [ ] Layer settings in `spec/regmap.yaml`: M, KT, NT, N, X/W/bias/Y bases, scale, shift, relu, start/busy/done, CYCLES (the `dnn_core` config ports)
-- [ ] Host buffer adapter: 32-bit AXI-Lite words <-> native 96/384-bit buffer words (`docs/datapath.md`), written only while `busy = 0`
-- [ ] `dnn_top.sv` = `axil_regs` + buffer adapter + `dnn_core`, with its system env
+- [x] Week 1: Vivado smoke test (LED + one AXI-Lite register read/write from the Arm core) — Andrew (PR #27; Vitis read/write still to run)
+- [x] `axil_regs.sv`: generic AXI4-Lite slave; addresses decoded in `mt_top` from the generated `dnn_regs_pkg` (register map v2)
+- [x] Layer settings in `spec/regmap.yaml`: M, KT, NT, N, X/W/bias/Y bases, scale, shift, relu, start/busy/done, CYCLES (the `dnn_core` config ports)
+- [x] Host buffer adapter (in `mt_top`): 32-bit AXI-Lite words <-> native 96/384-bit buffer words (`docs/datapath.md`), written only while `busy = 0`
+- [x] `dnn_top.sv` = `axil_regs` + buffer adapter + `dnn_core`, with its system env: built as `mt_top` VARIANT 0 (`tb/mt_top`)
 - [ ] First Vivado synthesis of `dnn_core`: utilization and timing at 125 MHz
-- [ ] `fpga/build.tcl`: batch-mode block design, synth, impl, bitstream, XSA, reports
-- [ ] Vitis bare-metal app: loads vectors, runs, compares, prints PASS/FAIL + cycle counts over UART (115200)
-- [ ] Fallback if Vitis blocks us: JTAG-to-AXI Master driven from Tcl, plus ILA/VIO
+- [x] `fpga/build.tcl`: batch-mode block design, synth, impl, bitstream, XSA, reports (smoke run on Vivado; `m2`/`paper`/`ours` not run yet)
+- [x] Vitis bare-metal app: loads vectors, runs, compares, prints PASS/FAIL + cycle counts over UART (115200) — `fw/src`, passes against the RTL with `make fw-sim`; not run on the board yet
+- [x] Fallback if Vitis blocks us: xsdb replays the firmware's recorded bus traffic over JTAG (`make jtag-tcl`, `fpga/jtag/<design>.tcl`; checked against the RTL, not run on the board yet). Not the JTAG-to-AXI Master: the PL clock comes from the PS, so xsdb must start the PS anyway. No ILA/VIO.
 - **Gate:** the same vectors used in M2 PASS on the board, with cycle counts.
 
 ### M4 — Partitioning and improvements (Weeks 3–4, core RTL done together)
-- [ ] `part_ctrl.sv` paper-faithful mode (equal split, first layer gets full array, merge on free)
-- [ ] Mul_En partitioning in `pe` (AND/mux/clock enable — no tri-states)
-- [ ] Our mode: proportional widths, snapped to allowed widths, leftover reassignment
-- [ ] Improvements in order: fused output stage → shadow weight registers → per-partition feed injection* → idle-partition gating
-- [ ] SVA: partitions never overlap; Mul_En correct per column per cycle; column only accumulates its owning tenant's products
+- [x] `part_ctrl.sv` paper-style mode (2 + 2, one shared X stream), plus sequential and equal modes
+- [x] Mul_En partitioning in `pe` (AND/mux/clock enable — no tri-states)
+- [x] Our mode: dynamic widths from the work left, capped by outputs left, spare slices to the other tenant
+- [x] Improvements: fused output stage (3 lanes per slice), shadow weight registers (load overlap), per-partition feed injection. Idle-partition gating: a free slice is frozen (en = 0); no clock gating.
+- [x] SVA: partitions never overlap; slices change hands only when drained; a slice's controls and Y writes come only from its owner; one X stream in paper mode
 - **Gate:** two concurrent networks PASS bit for bit in simulation, then on the board.
+- **Status (2026-12-08):** simulation gate passed on `hhlong7/m4` (`make sim TB=mt_core`). Two LeNet-5: 15,661 cycles vs 42,844 on the M2 core (`results/m4.md`). Board run and synthesis not done.
 
 \* Per-partition feed injection moves up to first place if M1 confirms the shared-feed cap.
 
 ### M5 — Evaluation and write-up (Week 4, everyone)
 - [ ] Same workloads on three versions: sequential, paper-faithful partitioning, ours
-- [ ] Array size sweep: 8×8, 12×12, 14×14 (utilization/timing at minimum; board runs if time)
-- [ ] Results table with **measured** and **estimated** columns kept separate (section 8)
+- [ ] Array size sweep: 8×8, 12×12, 14×14 (utilization/timing at minimum; board runs if time) — sim bit exact and cycles + Yosys estimates done (`results/sweep.md`); Vivado synthesis on the PC still to run
+- [ ] Results table with **measured** and **estimated** columns kept separate (section 8) — `make report` has the tables; waits for the board and Vivado numbers
 - [ ] Report + slides + demo script
 
 ---

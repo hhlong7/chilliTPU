@@ -1,0 +1,17 @@
+{
+  "lut": 9157,
+  "ff": 16548,
+  "ramb36": 39,
+  "ramb18": 38,
+  "lutram": 0,
+  "dsp": 200,
+  "latches": 0,
+  "design": "dnn_core_14x14",
+  "top": "dnn_core",
+  "generics": [
+    "ROWS=14",
+    "COLS=14"
+  ],
+  "bram36": 58,
+  "source": "ESTIMATED (Yosys)"
+}

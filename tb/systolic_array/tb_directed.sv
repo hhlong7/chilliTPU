@@ -14,7 +14,6 @@ module tb_systolic_array_directed #(
   timeprecision 1ps;
 
   localparam int SAMPLES = 7;
-  localparam int COL_IDX_W = (COLS > 1) ? $clog2(COLS) : 1;
   typedef logic signed [DATA_W-1:0] data_t;
   typedef logic signed [PSUM_W-1:0] psum_t;
 
@@ -23,24 +22,18 @@ module tb_systolic_array_directed #(
   data_t w_in [0:COLS-1];
   wire signed [DATA_W-1:0] w_out [0:COLS-1];
   data_t a_in [0:ROWS-1];
+  data_t b_in [0:ROWS-1];       // unused here: one slice, A feed only
+  logic  feed_b = 0;
   wire signed [DATA_W-1:0] a_out [0:ROWS-1];
   logic [COLS-1:0] mul_en_in = '0;
   wire [COLS-1:0] mul_en_out;
   wire signed [PSUM_W-1:0] psum_out [0:COLS-1];
-  wire signed [DATA_W-1:0] a_feed [0:0][0:ROWS-1];
-
-  for (genvar r = 0; r < ROWS; r++) assign a_feed[0][r] = '0;
 
   always #5 clk = ~clk;
 
   systolic_array #(
-    .ROWS(ROWS), .COLS(COLS), .DATA_W(DATA_W), .PSUM_W(PSUM_W), .ACT_BANKS(0)
-  ) dut (
-    .w_feed_en({COLS{1'b0}}), .w_valid({COLS{1'b0}}), .w_request(),
-    .w_tile_ready(), .w_commit({COLS{1'b0}}),
-    .a_feed_en(1'b0), .a_start_col({COL_IDX_W{1'b0}}),
-    .a_valid(1'b0), .a_request(), .*
-  );
+    .ROWS(ROWS), .COLS(COLS), .DATA_W(DATA_W), .PSUM_W(PSUM_W)
+  ) dut (.*);
 
   function automatic int activation(input int sample, row);
     if (sample < 0 || sample >= SAMPLES) return 0;
@@ -96,7 +89,10 @@ module tb_systolic_array_directed #(
     w_load = 0;
     w_swap = 0;
     mul_en_in = '0;
-    for (int r = 0; r < ROWS; r++) a_in[r] = '0;
+    for (int r = 0; r < ROWS; r++) begin
+      a_in[r] = '0;
+      b_in[r] = '0;
+    end
     for (int c = 0; c < COLS; c++) w_in[c] = '0;
     step(0);
     for (int r = 0; r < ROWS; r++)

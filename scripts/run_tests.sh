@@ -2,10 +2,11 @@
 # run_tests.sh <tb> <sim-binary> [verilator|xsim]
 # Runs every "<test> <seed>" line in tb/<tb>/tests.txt, checks for a PASS line,
 # and prints a summary. Exit status is non-zero if any test fails.
+# LOGDIR overrides where the logs go (default build/<tb>; the size sweep uses its own).
 set -u
 tb="$1"; simv="$2"; sim="${3:-verilator}"
 tests="tb/$tb/tests.txt"
-logdir="build/$tb"
+logdir="${LOGDIR:-build/$tb}"
 mkdir -p "$logdir"
 
 if ! grep -qvE '^\s*(#|$)' "$tests" 2>/dev/null; then

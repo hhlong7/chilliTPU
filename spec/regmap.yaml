@@ -1,21 +1,22 @@
 # Register map: single source of truth for the Arm <-> accelerator interface.
 # scripts/gen_regs.py generates rtl/pkg/dnn_regs_pkg.sv, fw/src/dnn_regs.h, sw/py/dnn_regs.py.
-# How to use the registers, and the rules axil_regs must follow: docs/regmap.md.
+# How to use the registers, and the rules the AXI-Lite slave must follow: docs/regmap.md.
 #
-# Status: PROPOSED for M3 (one tenant). Frozen once the group approves the PR.
+# Version 2 (M4 on the board, 2026-12-08): two tenants, one map for all three bitstreams
+# (INFO.VARIANT: 0 = M2 core, 1 = paper's partitioning, 2 = ours). Top module: rtl/mt_top.sv.
 #
 # Address plan (12 bits, 4 KB)
-#   0x000  global         INFO (M4 adds the partition mode here)
+#   0x000  global         INFO, CTRL (the control register), MODE, STATUS, CYCLES
 #   0x040  buffer window  BUF_ADDR, BUF_CMD
 #   0x080  buffer window  BUF_DATA0..11 (room for 16)
-#   0x100  tenant 0       run control + layer settings = the dnn_core control ports
-#   0x200  free: M4 can put tenant 1 here as a copy of the 0x100 block
+#   0x100  tenant A (T0)  layer list, settings, status   (block TENANT)
+#   0x200  tenant B (T1)  same as T0
 
 meta:
   name: dnn
   data_width: 32
   addr_width: 12
-  version: 1
+  version: 2
 
 registers:
   # ---------------------------------------------------------------- global
@@ -26,13 +27,40 @@ registers:
       - {name: VERSION, bits: "7:0", desc: "REGMAP_VERSION; firmware checks it first"}
       - {name: ROWS, bits: "15:8", desc: "array rows in this bitstream"}
       - {name: COLS, bits: "23:16", desc: "array columns in this bitstream"}
+      - {name: VARIANT, bits: "25:24", desc: "0 = M2 core, 1 = paper (mode 1, no overlap), 2 = ours"}
+  - name: CTRL
+    offset: 0x004
+    access: wo
+    fields:
+      - {name: START, bits: "0", desc: "write 1: run the layer list of every tenant with SETUP.ENABLE = 1, all starting on the same clock; ignored while STATUS.BUSY"}
+      - {name: OVF_CLR, bits: "1", desc: "write 1: clear STATUS.OVF"}
+  - name: MODE
+    offset: 0x008
+    access: rw
+    fields:
+      - {name: MODE, bits: "1:0", desc: "0 sequential, 1 paper (shared feed), 2 equal, 3 dynamic; ours only (fixed 1 in paper, 0 in M2); change only while not BUSY"}
+      - {name: OVERLAP, bits: "4", desc: "1 = load the next weights while the array drains; ours only (fixed 0 in paper and M2)"}
+  - name: STATUS
+    offset: 0x00C
+    access: ro
+    fields:
+      - {name: BUSY, bits: "0", desc: "a run started by CTRL.START is in progress"}
+      - {name: DONE, bits: "1", desc: "every enabled tenant finished; stays 1 until the next START"}
+      - {name: OVF, bits: "2", desc: "an INT32 accumulation overflowed; stays 1 until CTRL.OVF_CLR"}
+      - {name: COUNT_A, bits: "6:4", desc: "slices tenant A holds now (0 in M2)"}
+      - {name: COUNT_B, bits: "10:8", desc: "slices tenant B holds now (0 in M2)"}
+  - name: CYCLES
+    offset: 0x010
+    access: ro
+    fields:
+      - {name: COUNT, bits: "31:0", desc: "clock cycles from CTRL.START to STATUS.DONE"}
 
   # ---------------------------------------------------------------- buffer window
   - name: BUF_ADDR
     offset: 0x040
     access: rw
     fields:
-      - {name: VALUE, bits: "11:0", desc: "native word address; +1 after every accepted BUF_CMD"}
+      - {name: VALUE, bits: "11:0", desc: "native word address; +1 after every accepted BUF_CMD (a command for a busy tenant is dropped and the address does not move)"}
   - name: BUF_CMD
     offset: 0x044
     access: wo
@@ -42,6 +70,7 @@ registers:
       - {name: STORE_BIAS, bits: "2", desc: "bias[BUF_ADDR] = BUF_DATA0..11"}
       - {name: STORE_Y, bits: "3", desc: "Y[BUF_ADDR] = BUF_DATA0..2 (clear old results before a test)"}
       - {name: FETCH_Y, bits: "4", desc: "BUF_DATA0..2 = Y[BUF_ADDR]"}
+      - {name: TENANT, bits: "8", desc: "0 = tenant A's buffers, 1 = tenant B's (the M2 build has only A's; B is ignored)"}
 
   # One native word, lane 0 in the low bits. X, W and Y use 0..2 (12 x INT8), bias uses 0..11.
   - name: BUF_DATA0
@@ -105,71 +134,89 @@ registers:
     fields:
       - {name: VALUE, bits: "31:0", desc: "native word bits 383:352"}
 
-  # ---------------------------------------------------------------- tenant 0: run control
-  - name: CTRL
-    offset: 0x100
-    access: wo
-    fields:
-      - {name: START, bits: "0", desc: "write 1: run the layer in the settings below; ignored while BUSY"}
-      - {name: OVF_CLR, bits: "1", desc: "write 1: clear STATUS.OVF"}
-  - name: STATUS
-    offset: 0x104
-    access: ro
-    fields:
-      - {name: BUSY, bits: "0", desc: "layer running; BUF_CMD and START are ignored"}
-      - {name: DONE, bits: "1", desc: "layer finished; stays 1 until the next START"}
-      - {name: OVF, bits: "2", desc: "an INT32 accumulation overflowed; stays 1 until OVF_CLR"}
-  - name: CYCLES
-    offset: 0x108
-    access: ro
-    fields:
-      - {name: COUNT, bits: "31:0", desc: "clock cycles from START to DONE of the last layer"}
-
-  # ---------------------------------------------------------------- tenant 0: layer settings (sampled at START)
-  - name: LAYER_M
-    offset: 0x110
-    access: rw
-    fields:
-      - {name: VALUE, bits: "10:0", desc: "rows of X, 1..1024"}
-  - name: LAYER_KT
-    offset: 0x114
-    access: rw
-    fields:
-      - {name: VALUE, bits: "15:0", desc: "K tiles = ceil(K / ROWS)"}
-  - name: LAYER_NT
-    offset: 0x118
-    access: rw
-    fields:
-      - {name: VALUE, bits: "15:0", desc: "N tiles = ceil(N / COLS)"}
-  - name: LAYER_N
-    offset: 0x11C
-    access: rw
-    fields:
-      - {name: VALUE, bits: "15:0", desc: "real N, not rounded up"}
-  - name: X_BASE
-    offset: 0x120
-    access: rw
-    fields:
-      - {name: VALUE, bits: "11:0", desc: "first X word"}
-  - name: W_BASE
-    offset: 0x124
-    access: rw
-    fields:
-      - {name: VALUE, bits: "11:0", desc: "first W word"}
-  - name: BIAS_BASE
-    offset: 0x128
-    access: rw
-    fields:
-      - {name: VALUE, bits: "11:0", desc: "first bias word, below 512"}
-  - name: Y_BASE
-    offset: 0x12C
-    access: rw
-    fields:
-      - {name: VALUE, bits: "11:0", desc: "first Y word"}
-  - name: QUANT
-    offset: 0x130
-    access: rw
-    fields:
-      - {name: SCALE, bits: "15:0", desc: "requantize scale, unsigned"}
-      - {name: SHIFT, bits: "20:16", desc: "requantize right shift, 0..31"}
-      - {name: RELU, bits: "24", desc: "1 = ReLU on"}
+blocks:
+  # ---------------------------------------------------------------- one block per tenant
+  # Firmware fills a tenant's layer list at bus speed (fields below, then LIST.PUSH per layer).
+  # Nothing runs until CTRL.START. The list is kept after a run: START again reruns it.
+  - name: TENANT
+    size: 0x100
+    instances: {T0: 0x100, T1: 0x200}
+    registers:
+      - name: LIST
+        offset: 0x000
+        access: wo
+        fields:
+          - {name: PUSH, bits: "0", desc: "write 1: copy the layer fields below into the next list entry; ignored when full or BUSY"}
+          - {name: CLEAR, bits: "1", desc: "write 1: empty the list; ignored while BUSY"}
+      - name: STATUS
+        offset: 0x004
+        access: ro
+        fields:
+          - {name: ENTRIES, bits: "3:0", desc: "layers in the list, 0..8"}
+          - {name: BUSY, bits: "4", desc: "this tenant is running its list"}
+          - {name: DONE, bits: "5", desc: "this tenant finished its list; stays 1 until the next START"}
+          - {name: LAYERS_DONE, bits: "31:16", desc: "layers this tenant has finished since reset"}
+      - name: CYCLES
+        offset: 0x008
+        access: ro
+        fields:
+          - {name: COUNT, bits: "31:0", desc: "clock cycles from CTRL.START to this tenant's DONE"}
+      - name: SETUP
+        offset: 0x00C
+        access: rw
+        fields:
+          - {name: ENABLE, bits: "0", desc: "1 = this tenant runs at the next CTRL.START"}
+          - {name: MAX_SLICES, bits: "6:4", desc: "most slices this tenant may hold, 1..4; 0 = no limit (not used in M2)"}
+      # layer fields, copied into the list by LIST.PUSH (same offsets in T0 as register map v1)
+      - name: LAYER_M
+        offset: 0x010
+        access: rw
+        fields:
+          - {name: VALUE, bits: "10:0", desc: "rows of X, 1..1024"}
+      - name: LAYER_KT
+        offset: 0x014
+        access: rw
+        fields:
+          - {name: VALUE, bits: "15:0", desc: "K tiles = ceil(K / ROWS)"}
+      - name: LAYER_NT
+        offset: 0x018
+        access: rw
+        fields:
+          - {name: VALUE, bits: "15:0", desc: "N tiles = ceil(N / COLS)"}
+      - name: LAYER_N
+        offset: 0x01C
+        access: rw
+        fields:
+          - {name: VALUE, bits: "15:0", desc: "real N, not rounded up"}
+      - name: X_BASE
+        offset: 0x020
+        access: rw
+        fields:
+          - {name: VALUE, bits: "11:0", desc: "first X word"}
+      - name: W_BASE
+        offset: 0x024
+        access: rw
+        fields:
+          - {name: VALUE, bits: "11:0", desc: "first W word"}
+      - name: BIAS_BASE
+        offset: 0x028
+        access: rw
+        fields:
+          - {name: VALUE, bits: "11:0", desc: "first bias word, below 512"}
+      - name: Y_BASE
+        offset: 0x02C
+        access: rw
+        fields:
+          - {name: VALUE, bits: "11:0", desc: "first Y word"}
+      - name: QUANT
+        offset: 0x030
+        access: rw
+        fields:
+          - {name: SCALE, bits: "15:0", desc: "requantize scale, unsigned"}
+          - {name: SHIFT, bits: "20:16", desc: "requantize right shift, 0..31"}
+          - {name: RELU, bits: "24", desc: "1 = ReLU on"}
+      - name: WORK
+        offset: 0x034
+        access: rw
+        fields:
+          - {name: VALUE, bits: "31:0", desc: "work left in the network from this layer on (M x KT x ceil(N/3) summed); dynamic mode only"}

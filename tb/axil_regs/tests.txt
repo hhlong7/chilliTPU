@@ -1,2 +1,3 @@
 # Tests that `make sim TB=axil_regs` runs: one "<uvm_test_name> <seed>" per line.
-# Add this env to TBS in the Makefile once its first test passes.
+axil_regs_test 1
+axil_regs_test 7

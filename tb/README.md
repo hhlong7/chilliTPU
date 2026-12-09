@@ -41,6 +41,23 @@ iverilog -g2012 -s tb_systolic_array_directed -o build/systolic_array/directed.v
 vvp build/systolic_array/directed.vvp
 ```
 
+`tb/two_tenant/` runs two tenants on one 12x12 array cut into four slices, each tenant
+with its own weights, inputs, start time and stalls, at every split of the slices. It
+is plain SystemVerilog, not UVM, but `make sim` runs it like the others
+(`make sim TB=two_tenant`).
+
+`tb/mt_core/` is the M4 gate: two tenants on `mt_core`, checked bit for bit against golden.
+`mt_one_test` runs every layer case on each tenant alone at every slice limit, `mt_two_test`
+runs random layer pairs in all four sharing modes, and `mt_net_test` runs LeNet-5 + LeNet-5 and
+prints the cycle table used in `results/m4.md`. Overlap is tested off and on, with random stalls.
+Add `+MTDEBUG=<n>` to print tenant A's controller state for n cycles.
+
+`tb/mt_top/` is the board path: the three bitstream variants of `mt_top`, driven only through
+AXI-Lite with the register sequence the firmware uses (`tb/common/axil_if.sv`). One test per
+variant (`mt_top_m2_test`, `mt_top_paper_test`, `mt_top_ours_test`); all three DUTs share one
+AXI-Lite master and only the selected one gets a clock. CYCLES is checked against the numbers in
+`results/m4.md`, the numbers the board must print.
+
 Each test must print exactly one `PASS <tb>.<test> seed=<s>` or `FAIL ...` line.
 
 Generate the D5 fixtures with `make vectors` before running the array-core
