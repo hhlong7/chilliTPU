@@ -1,0 +1,16 @@
+{
+  "lut": 25301,
+  "ff": 13701,
+  "ramb36": 82,
+  "ramb18": 24,
+  "lutram": 224,
+  "dsp": 174,
+  "latches": 0,
+  "design": "paper",
+  "top": "mt_top",
+  "generics": [
+    "VARIANT=1"
+  ],
+  "bram36": 94,
+  "source": "ESTIMATED (Yosys)"
+}

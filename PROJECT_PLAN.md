@@ -99,7 +99,7 @@ Do not start a milestone's RTL until the previous gate passes. Python and FPGA-p
 - [ ] First Vivado synthesis of `dnn_core`: utilization and timing at 125 MHz
 - [x] `fpga/build.tcl`: batch-mode block design, synth, impl, bitstream, XSA, reports (smoke run on Vivado; `m2`/`paper`/`ours` not run yet)
 - [x] Vitis bare-metal app: loads vectors, runs, compares, prints PASS/FAIL + cycle counts over UART (115200) — `fw/src`, passes against the RTL with `make fw-sim`; not run on the board yet
-- [ ] Fallback if Vitis blocks us: JTAG-to-AXI Master driven from Tcl, plus ILA/VIO
+- [x] Fallback if Vitis blocks us: xsdb replays the firmware's recorded bus traffic over JTAG (`make jtag-tcl`, `fpga/jtag/<design>.tcl`; checked against the RTL, not run on the board yet). Not the JTAG-to-AXI Master: the PL clock comes from the PS, so xsdb must start the PS anyway. No ILA/VIO.
 - **Gate:** the same vectors used in M2 PASS on the board, with cycle counts.
 
 ### M4 — Partitioning and improvements (Weeks 3–4, core RTL done together)
@@ -115,8 +115,8 @@ Do not start a milestone's RTL until the previous gate passes. Python and FPGA-p
 
 ### M5 — Evaluation and write-up (Week 4, everyone)
 - [ ] Same workloads on three versions: sequential, paper-faithful partitioning, ours
-- [ ] Array size sweep: 8×8, 12×12, 14×14 (utilization/timing at minimum; board runs if time)
-- [ ] Results table with **measured** and **estimated** columns kept separate (section 8)
+- [ ] Array size sweep: 8×8, 12×12, 14×14 (utilization/timing at minimum; board runs if time) — sim bit exact and cycles + Yosys estimates done (`results/sweep.md`); Vivado synthesis on the PC still to run
+- [ ] Results table with **measured** and **estimated** columns kept separate (section 8) — `make report` has the tables; waits for the board and Vivado numbers
 - [ ] Report + slides + demo script
 
 ---

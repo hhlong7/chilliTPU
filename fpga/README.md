@@ -45,12 +45,15 @@ One RTL source, three builds: `m2` (VARIANT 0, the M2 `dnn_core`), `paper` (VARI
 Each puts `mt_top` at `0x4000_0000` (4 KB, register map in `docs/regmap.md`) on M_AXI_GP0, FCLK0
 50 MHz by default (a second argument sets it in MHz; cycle counts do not depend on it).
 
-1. On the Mac or the PC: `python3 scripts/gen_regs.py` (makes `rtl/pkg/dnn_regs_pkg.sv` and
-   `fw/src/dnn_regs.h`) and `python3 scripts/export_fw_vectors.py` (makes `fw/src/vectors_lenet.h`;
-   needs `make vectors` first). All three are gitignored.
-2. On the PC: the three builds above.
-3. Vitis: one standalone app from `fw/src/` (see `fw/README.md`) on each XSA. Program the
-   bitstream, run, and save the UART output to `results/board/<design>.log`.
-4. `make report`: the board's CYCLES must equal the simulation exactly (`results/m4.md`).
+Step by step, with what each step prints: [`docs/board-runbook.md`](../docs/board-runbook.md).
+In short:
+
+1. On the Mac: `make pc-bundle`, and unpack `build/pc_bundle.tar.gz` at the repo root on the PC
+   (the generated register package and header, the firmware vectors, the JTAG scripts).
+2. On the PC: the three builds above. Each also exports `ps7_init.tcl` next to the bitstream.
+3. Vitis app from `fw/src/` on each XSA (`fw/README.md`); `scripts/uart_log.py` saves the UART
+   output to `results/board/<design>.log`. If Vitis blocks: `xsdb fpga/jtag/<design>.tcl`.
+4. `bash scripts/collect_results.sh`, commit `results/`, then `make report` on the Mac: the
+   board's CYCLES must equal the simulation exactly (`results/m4.md`).
 
 `mt_top_wrap.v` is the plain-Verilog shell the block design instantiates.
