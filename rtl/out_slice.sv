@@ -91,11 +91,11 @@ module out_slice
 
   entry_t table_q [NSID];
 
-  always_ff @(posedge clk) begin
-    if (!rst_n) table_q <= '{default: '0};
-    else if (cfg_we) table_q[cfg_sid] <= '{cfg_tenant, cfg_bank, cfg_nvalid, cfg_y_base, cfg_y_stride,
-                                           cfg_scale, cfg_shift, cfg_relu, cfg_bias};
-  end
+  // No reset: an entry is only read through a sid that cfg wrote first. Without the reset the
+  // table can be LUT-RAM instead of flip-flops plus a wide mux.
+  always_ff @(posedge clk)
+    if (cfg_we) table_q[cfg_sid] <= '{cfg_tenant, cfg_bank, cfg_nvalid, cfg_y_base, cfg_y_stride,
+                                      cfg_scale, cfg_shift, cfg_relu, cfg_bias};
 
   // ---------------------------------------------------------------- deskew + accumulate
   dnn_pkg::psum_t aligned [SC];

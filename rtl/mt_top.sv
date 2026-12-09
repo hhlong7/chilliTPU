@@ -173,6 +173,16 @@ module mt_top
 
   // global and tenant registers
   assign go      = wr_en && wr_addr == CTRL_ADDR && wr_data[CTRL_START_LSB] && !running;
+
+  // The layer list has no reset: readers only use entries below entries[t], which reset clears.
+  // Kept out of the reset block below so synthesis can map it to LUT-RAM instead of flip-flops.
+  logic [1:0] list_push;
+  for (genvar t = 0; t < 2; t++) begin : g_push
+    assign list_push[t] = w_tile && w_ten[t] && 12'(w_ofs) == TENANT_LIST_OFS &&
+                          wr_data[TENANT_LIST_PUSH_LSB] && !running && entries[t] < 4'(LIST_N);
+  end
+  always_ff @(posedge clk)
+    for (int t = 0; t < 2; t++) if (list_push[t]) list[t][entries[t][2:0]] <= fields[t];
   assign ovf_clr = wr_en && wr_addr == CTRL_ADDR && wr_data[CTRL_OVF_CLR_LSB];
 
   always_ff @(posedge clk) begin
@@ -180,7 +190,6 @@ module mt_top
       mode_q     <= '0;
       overlap_q  <= 1'b0;
       fields     <= '{default: '0};
-      list       <= '{default: '{default: '0}};
       entries    <= '{default: '0};
       enable     <= '0;
       max_slices <= '{default: '0};
@@ -192,10 +201,7 @@ module mt_top
       for (int t = 0; t < 2; t++) if (w_tile && w_ten[t]) begin
         unique case (12'(w_ofs))
           TENANT_LIST_OFS: begin
-            if (wr_data[TENANT_LIST_PUSH_LSB] && !running && entries[t] < 4'(LIST_N)) begin
-              list[t][entries[t][2:0]] <= fields[t];
-              entries[t] <= entries[t] + 1'b1;
-            end
+            if (list_push[t]) entries[t] <= entries[t] + 1'b1;
             if (wr_data[TENANT_LIST_CLEAR_LSB] && !running) entries[t] <= '0;
           end
           TENANT_SETUP_OFS: begin
