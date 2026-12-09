@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# Out-of-context Vivado synthesis for the PE and/or systolic array.
+# Out-of-context Vivado synthesis of one top (any module with tb/<top>/files.f), or all of them.
 set -euo pipefail
 
 usage() {
-  echo "Usage: bash scripts/synth.sh [all|pe|systolic_array]"
-  echo "Defaults to both tops. Outputs: build/synth/<top>/"
-  echo "Overrides: VIVADO, FPGA_PART (xc7z020clg400-1), CLK_PERIOD_NS (10)."
+  echo "Usage: bash scripts/synth.sh [all|pe|systolic_array|dnn_core|mt_core|mt_top] [generics]"
+  echo "Defaults to all (pe systolic_array dnn_core mt_core). Outputs: build/synth/<top>[_generics]/"
+  echo "Generics example: bash scripts/synth.sh mt_top VARIANT=2"
+  echo "Overrides: VIVADO, FPGA_PART (xc7z020clg400-1), CLK_PERIOD_NS (10 = 100 MHz; 8 = 125 MHz)."
 }
 
-if (( $# > 1 )); then usage >&2; exit 2; fi
+if (( $# > 2 )); then usage >&2; exit 2; fi
+generics="${2:-}"
 case "${1:-all}" in
-  all|pe|systolic_array) target="${1:-all}" ;;
+  all|pe|systolic_array|dnn_core|mt_core|mt_top) target="${1:-all}" ;;
   -h|--help) usage; exit 0 ;;
   *) usage >&2; exit 2 ;;
 esac
@@ -41,7 +43,7 @@ mkdir -p build/synth
 echo "== Synthesizing $target with Vivado (log: build/synth/console.log)"
 if ! "$vivado" -mode batch -nojournal -notrace -log build/synth/vivado.log \
     -source scripts/synth.tcl -tclargs "$target" "${FPGA_PART:-xc7z020clg400-1}" \
-    "${CLK_PERIOD_NS:-10}" > build/synth/console.log 2>&1; then
+    "${CLK_PERIOD_NS:-10}" "$generics" > build/synth/console.log 2>&1; then
   tail -n 30 build/synth/console.log >&2
   echo "FAIL synthesis (see build/synth/console.log)" >&2
   exit 1

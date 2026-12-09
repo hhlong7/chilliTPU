@@ -69,6 +69,42 @@ class TestGenRegs(unittest.TestCase):
                 with self.assertRaises(gen_regs.RegmapError):
                     self.load(text)
 
+    def test_blocks_expand_per_instance(self):
+        text = GOOD + textwrap.dedent("""
+        blocks:
+          - name: TENANT
+            size: 0x100
+            instances: {T0: 0x100, T1: 0x200}
+            registers:
+              - name: QUANT
+                offset: 0x030
+                access: rw
+                fields:
+                  - {name: SHIFT, bits: "20:16"}
+        """)
+        meta, regs = self.load(text)
+        addr = {r.name: r.offset for r in regs}
+        self.assertEqual((addr["T0_QUANT"], addr["T1_QUANT"]), (0x130, 0x230))
+        sv, c = gen_regs.gen_sv(meta, regs), gen_regs.gen_c(meta, regs)
+        self.assertIn("T1_BASE = 12'h200", sv)
+        self.assertIn("TENANT_QUANT_OFS = 12'h030", sv)
+        self.assertIn("TENANT_QUANT_SHIFT_LSB = 16", sv)
+        self.assertIn("#define DNN_T1_QUANT_ADDR 0x230u", c)
+        self.assertIn("#define DNN_TENANT_QUANT_SHIFT_MASK  0x001F0000u", c)
+        ns = {}
+        exec(gen_regs.gen_py(meta, regs), ns)
+        self.assertEqual(ns["DNN_T1_BASE"] + ns["DNN_TENANT_QUANT_OFS"], ns["DNN_T1_QUANT_ADDR"])
+        bad = {"outside block": [("offset: 0x030", "offset: 0x100")],
+               "base not aligned": [("T1: 0x200", "T1: 0x210")],
+               "clashes with global": [("T0: 0x100", "T0: 0x000"), ("offset: 0x030", "offset: 0x008")]}
+        for name, edits in bad.items():
+            with self.subTest(name):
+                broken = text
+                for old, new in edits:
+                    broken = broken.replace(old, new)
+                with self.assertRaises(gen_regs.RegmapError):
+                    self.load(broken)
+
     def test_real_regmap_is_valid(self):
         self.assertEqual(gen_regs.main(["--check"]), 0)
 
@@ -76,10 +112,13 @@ class TestGenRegs(unittest.TestCase):
         """Register fields must match the dnn_core port widths (dnn_pkg / spec.py)."""
         _, regs = gen_regs.load(REPO / "spec" / "regmap.yaml")
         width = {f"{r.name}.{f.name}": f.width for r in regs for f in r.fields}
-        self.assertEqual(width["QUANT.SCALE"], spec.SCALE_W)
-        self.assertEqual(width["QUANT.SHIFT"], spec.SHIFT_W)
-        self.assertEqual(width["LAYER_M.VALUE"], (1024).bit_length())      # M_W for ACC_DEPTH = 1024
-        for name in ("BUF_ADDR", "X_BASE", "W_BASE", "BIAS_BASE", "Y_BASE"):
+        for t in ("T0", "T1"):
+            self.assertEqual(width[f"{t}_QUANT.SCALE"], spec.SCALE_W)
+            self.assertEqual(width[f"{t}_QUANT.SHIFT"], spec.SHIFT_W)
+            self.assertEqual(width[f"{t}_LAYER_M.VALUE"], (1024).bit_length())   # M_W for ACC_DEPTH = 1024
+            self.assertEqual(width[f"{t}_SETUP.MAX_SLICES"], 3)
+        self.assertEqual(width["T0_LAYER_KT.VALUE"], 16)                     # DIM_W
+        for name in ("BUF_ADDR", "T0_X_BASE", "T0_W_BASE", "T0_BIAS_BASE", "T0_Y_BASE"):
             self.assertEqual(width[f"{name}.VALUE"], (4096 - 1).bit_length(), name)   # MEM_DEPTH = 4096
         data = [r for r in regs if r.name.startswith("BUF_DATA")]
         self.assertEqual(32 * len(data), spec.COLS * spec.BIAS_W)          # widest word: bias
@@ -97,6 +136,15 @@ class TestAnalyze(unittest.TestCase):
             got = analyze.parse_board_logs(Path(d))
         self.assertEqual(got[("equal", "2x_lenet5")], {"cycles": 18000, "pass": True})
         self.assertFalse(got[("sequential", "2x_lenet5")]["pass"])
+
+    def test_m4_board_vs_sim(self):
+        board = {("paper", "lenet_x2"): {"cycles": 30216, "pass": True},
+                 ("ours-equal", "lenet_x2"): {"cycles": 15663, "pass": True}}
+        text = "\n".join(analyze.m4_section(board))
+        self.assertIn("| paper | lenet_x2 | 30,216 | 30,216 | yes | PASS |", text)
+        self.assertIn("| ours-equal | lenet_x2 | 15,663 | 15,662 | **NO** | PASS |", text)
+        self.assertIn("| ours-equal vs paper | 1.93x | 1.93x |", text)
+        self.assertIn("| m2 | lenet_x1 | - | 21,432 | - | - |", text)
 
     def test_vivado_reports(self):
         util = textwrap.dedent("""\

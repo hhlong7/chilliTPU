@@ -12,9 +12,11 @@ Usage (from the repo root):
 
 Inputs (all optional; missing ones show as "-" and are listed under "Missing"):
   build/<tb>/*.log                 UVM logs from `make sim` (PASS/FAIL lines)
-  results/board/*.log              board UART captures. The firmware prints one line per run:
-                                       RESULT design=<sequential|equal|proportional> workload=<name> cycles=<n> pass=<0|1>
-                                   (design matches CTRL.MODE 0/1/2; workload names are WORKLOADS below)
+  results/board/*.log              board UART captures (fw/src/main.c). One line per run:
+                                       RESULT design=<name> workload=<name> cycles=<n> ... pass=<0|1>
+                                   M4 firmware: design = m2, paper, ours-equal, ours-dyn, ours-seq,
+                                   ours-equal-noov; workload = lenet_x2, lenet_x1 (M4_SIM below).
+                                   The older cyclemodel tables use DESIGNS x WORKLOADS.
   results/vivado/*utilization*.rpt Vivado report_utilization output, one per build. The file
                                    name should contain the array size, e.g. util_12x12.rpt
   results/vivado/*timing*.rpt      Vivado report_timing_summary output (WNS)
@@ -38,6 +40,17 @@ WORKLOADS = {
     "lenet5+mnist_fc": ["lenet5", "mnist_fc"],
     "cifar+mnist_fc":  ["cifar_cnn", "mnist_fc"],
     "4_mixed":         ["lenet5", "mnist_fc", "cifar_cnn", "mnist_fc"],
+}
+
+# M4: CYCLES the board must print, from the RTL simulation of mt_top (tb/mt_top, make fw-sim;
+# results/m4.md). CYCLES counts from CTRL.START, so board and simulation must agree exactly.
+M4_SIM = {
+    ("m2", "lenet_x2"): 42864,              ("m2", "lenet_x1"): 21432,
+    ("paper", "lenet_x2"): 30216,           ("paper", "lenet_x1"): 17131,
+    ("ours-equal", "lenet_x2"): 15662,      ("ours-equal", "lenet_x1"): 11216,
+    ("ours-dyn", "lenet_x2"): 15662,        ("ours-dyn", "lenet_x1"): 11216,
+    ("ours-seq", "lenet_x2"): 22431,        ("ours-seq", "lenet_x1"): 11216,
+    ("ours-equal-noov", "lenet_x2"): 27365, ("ours-equal-noov", "lenet_x1"): 17131,
 }
 
 RESULT_RE = re.compile(r"RESULT\s+(.*)")
@@ -120,6 +133,25 @@ def fmt(v, spec="{:,}") -> str:
     return "-" if v is None else spec.format(v)
 
 
+def m4_section(board: dict[tuple[str, str], dict]) -> list[str]:
+    out = ["## M4 bitstreams: board vs RTL simulation", "",
+           "Board CYCLES must equal the simulation exactly (both count from CTRL.START).", "",
+           "| Design | Workload | MEASURED board | MEASURED RTL sim | Equal | Board check |",
+           "|---|---|---|---|---|---|"]
+    for (d, wl), sim_cycles in M4_SIM.items():
+        meas = board.get((d, wl))
+        same = "-" if not meas else ("yes" if meas["cycles"] == sim_cycles else "**NO**")
+        check = "-" if not meas else ("PASS" if meas["pass"] else "**FAIL**")
+        out.append(f"| {d} | {wl} | {fmt(meas and meas['cycles'])} | {sim_cycles:,} | {same} | {check} |")
+    out += ["", "| Speedup, two LeNet-5 | MEASURED board | MEASURED RTL sim |", "|---|---|---|"]
+    for base in ("paper", "m2"):
+        b, o = board.get((base, "lenet_x2")), board.get(("ours-equal", "lenet_x2"))
+        meas = f"{b['cycles'] / o['cycles']:.2f}x" if (b and o) else "-"
+        sim = M4_SIM[(base, "lenet_x2")] / M4_SIM[("ours-equal", "lenet_x2")]
+        out.append(f"| ours-equal vs {base} | {meas} | {sim:.2f}x |")
+    return out
+
+
 def build_report(root: Path) -> str:
     build, board_dir, viv = root / "build", root / "results" / "board", root / "results" / "vivado"
     sim = parse_sim_logs(build) if build.exists() else {}
@@ -159,7 +191,10 @@ def build_report(root: Path) -> str:
             out.append(f"| {wl} | {d} | {e:.2f}x | {ms} |")
     out.append("")
 
-    # 3. FPGA resources
+    # 3. M4 bitstreams on the board vs the RTL simulation
+    out += m4_section(board) + [""]
+
+    # 4. FPGA resources
     out += ["## FPGA resources and timing (MEASURED, Vivado)", ""]
     utils = sorted(viv.glob("*utilization*.rpt")) + sorted(viv.glob("*util_*.rpt")) if viv.exists() else []
     utils = list(dict.fromkeys(utils))
@@ -176,7 +211,7 @@ def build_report(root: Path) -> str:
         missing.append("Vivado reports in results/vivado/ (report_utilization, report_timing_summary)")
     out.append("")
 
-    # 4. verification
+    # 5. verification
     out += ["## Verification (MEASURED, simulation)", ""]
     if sim:
         out += ["| Testbench | Tests passed | Tests failed |", "|---|---|---|"]
@@ -186,7 +221,7 @@ def build_report(root: Path) -> str:
         missing.append("sim logs in build/<tb>/ (run make sim)")
     out.append("")
 
-    # 5. accuracy
+    # 6. accuracy
     acc = sorted((root / "results").glob("accuracy_*.md"))
     out += ["## Accuracy (MEASURED in software)", ""]
     out += [f"- [{p.stem}]({p.name})" for p in acc] or ["None yet (run `python3 sw/py/train.py --model lenet5`)."]
