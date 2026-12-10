@@ -110,6 +110,37 @@ static uint32_t check_y(int t, const net_t *net, int untouched)
     return bad;
 }
 
+/* Prints every layer's Y as read back from the hardware, for scripts/show_layers.py:
+ *     DUMP design=<d> tenant=<t> layer=<i> name=<conv1..fc3> m=<M> n=<N>
+ *     Y <m> <hex>      N bytes of row m, two lowercase hex digits each, lane n = chars 2n..2n+1
+ * Hex is built in a buffer and printed with %s (xil_printf has no %02x guarantee). */
+static void dump_y(const char *d, int tbuf, int tenant, const net_t *net)
+{
+    static const char *names[LENET_LAYERS] = {"conv1", "conv2", "fc1", "fc2", "fc3"};
+    static const char hex[] = "0123456789abcdef";
+    char line[2u * 16u * COLS + 1u];               /* up to 16 N tiles = 192 bytes per row */
+    uint32_t word[3];
+    for (int i = 0; i < LENET_LAYERS; i++) {
+        const lenet_layer_t *v = &lenet[i];
+        const dnn_layer_t *L = &net->L[i];
+        PRINT("DUMP design=%s tenant=%d layer=%d name=%s m=%u n=%u\r\n",
+              d, tenant, i, names[i], (unsigned)v->m, (unsigned)v->n);
+        for (uint32_t m = 0; m < v->m; m++) {
+            uint32_t k = 0;
+            for (uint32_t q = 0; q < v->nt; q++) {
+                dnn_fetch_y(tbuf, L->y_base + m * v->nt + q, word);
+                for (uint32_t c = 0; c < COLS && q * COLS + c < v->n && k + 2u < sizeof line; c++) {
+                    uint8_t got = (uint8_t)(word[c / 4u] >> (8u * (c % 4u)));
+                    line[k++] = hex[got >> 4];
+                    line[k++] = hex[got & 15u];
+                }
+            }
+            line[k] = '\0';
+            PRINT("Y %u %s\r\n", (unsigned)m, line);
+        }
+    }
+}
+
 static const char *design_name(int variant, unsigned mode, unsigned overlap)
 {
     static const char *ours[2][4] = {
@@ -143,6 +174,13 @@ static int scenario(int variant, unsigned mode, unsigned overlap,
     PRINT("RESULT design=%s workload=lenet_x2 cycles=%u cycles_a=%u cycles_b=%u pass=%d\r\n",
           d, (unsigned)c[0], (unsigned)c[1], (unsigned)c[2], rc == 0 && bad == 0);
     fails += rc != 0 || bad != 0;
+    static int dumped;                                /* once per program run, after CYCLES */
+    if (!dumped) {
+        dumped = 1;
+        dump_y(d, 0, 0, a);
+        dump_y(d, tb, 1, b);
+        PRINT("DUMP end\r\n");
+    }
 
     fill_y(0, a);
     fill_y(tb, b);

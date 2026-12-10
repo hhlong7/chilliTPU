@@ -33,6 +33,7 @@ import sys
 from pathlib import Path
 
 import cyclemodel as cm
+import vivado_detail
 
 REPO = Path(__file__).resolve().parents[2]
 DESIGNS = ("sequential", "equal", "proportional")   # CTRL.MODE 0, 1, 2
@@ -271,6 +272,10 @@ def build_report(root: Path) -> str:
     vivado = load_vivado(viv) if viv.exists() else {}
     synth = load_synth(viv) if viv.exists() else {}
     out += area_section(vivado, load_presynth(root), synth) + [""]
+    detail = vivado_detail.load(viv) if viv.exists() else {}
+    out += vivado_detail.section(detail, board)
+    if detail:
+        vivado_detail.write_csv(detail, board, viv / "summary.csv")
     if not vivado:
         missing.append("Vivado builds in results/vivado/<design>/ (scripts/collect_results.sh on the PC)")
 

@@ -11,7 +11,9 @@ vectors_lenet.h (`python3 scripts/gen_regs.py`, `python3 scripts/export_fw_vecto
 Status: written on the Mac without Vitis; not run yet. If the Python API differs in your Vitis
 version, use the GUI steps in fw/README.md (same sources, same result).
 """
+import os
 import shutil
+import stat
 import sys
 from pathlib import Path
 
@@ -19,6 +21,22 @@ REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "fw" / "src"
 SOURCES = ["main.c", "dnn_driver.c", "dnn_driver.h", "dnn_regs.h", "vectors_lenet.h"]
 DESIGNS = ("m2", "paper", "ours")
+
+
+def remove_tree(path: Path) -> None:
+    """shutil.rmtree that also deletes read-only files: Vitis copies some headers read-only, and
+    on Windows rmtree cannot unlink those (PermissionError, WinError 5)."""
+    def clear_and_retry(func, p, *_):
+        for q in (p, os.path.dirname(p)):         # Windows: the file's flag; POSIX: the folder's
+            try:
+                os.chmod(q, os.stat(q).st_mode | stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+            except OSError:
+                pass
+        func(p)
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=clear_and_retry)
+    else:
+        shutil.rmtree(path, onerror=clear_and_retry)
 
 
 def fail(msg: str) -> None:
@@ -48,7 +66,7 @@ def main(argv: list) -> int:
 
     ws = REPO / "fw" / "vitis_ws" / design
     if ws.exists():
-        shutil.rmtree(ws)                         # a fresh build every time: same XSA, same result
+        remove_tree(ws)                         # a fresh build every time: same XSA, same result
     ws.mkdir(parents=True)
     client = vitis.create_client()
     client.set_workspace(path=str(ws))

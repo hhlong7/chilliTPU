@@ -1,0 +1,42 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2026 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2026.1 (win64) Build 6511674 Tue Jun 16 11:02:23 MDT 2026
+| Date         : Wed Dec  9 22:05:56 2026
+| Host         : L-Zenbook running 64-bit major release  (build 9200)
+| Command      : report_high_fanout_nets -max_nets 20 -file C:/Users/hhlon/Documents/chilliTPU/results/vivado/m2/synth/high_fanout.rpt
+| Design       : m2_bd_wrapper
+| Device       : xc7z020
+| Design State : Synthesized
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+High Fan-out Nets Information
+
+1. Summary
+----------
+
++-----------------------------------------------------------------------------------------------------+--------+-------------+
+| Net Name                                                                                            | Fanout | Driver Type |
++-----------------------------------------------------------------------------------------------------+--------+-------------+
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/array_core/row_loop[8].col_loop[7].pe_inst/SR[0] |  10876 | LUT1        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/accumulator/p_16_in                              |   6990 | LUT5        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/array_core/row_loop[0].col_loop[0].pe_inst/E[0]  |   1152 | LUT3        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/w_mem/w_load0                                    |   1067 | LUT4        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/accumulator/u_mem/E[0]                           |    783 | LUT5        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/accumulator/s1_first                             |    396 | FDRE        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/accumulator/s1_fwd                               |    396 | FDRE        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/deskew/CO[0]                                     |    384 | CARRY4      |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/accumulator/out_valid0                           |    384 | LUT6        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/deskew/step_count_reg[8]                         |    292 | LUT6        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/n_active_reg_n_0_[2]                             |    189 | FDRE        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/requantize/shift2[4]                             |    174 | FDRE        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/requantize/shift2[3]                             |    174 | FDRE        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/state[0]                                         |    174 | FDRE        |
+| m2_bd_i/dut_0/inst/u_mt_top/u_bus/rd_addr[2]                                                        |    172 | FDRE        |
+| m2_bd_i/dut_0/inst/u_mt_top/u_bus/r_t                                                               |    170 | LUT4        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/requantize/shift2[2]                             |    168 | FDRE        |
+| m2_bd_i/dut_0/inst/u_mt_top/u_bus/Q[4]                                                              |    161 | FDRE        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.u_core/u_datapath/n_active_reg_n_0_[1]                             |    155 | FDRE        |
+| m2_bd_i/dut_0/inst/u_mt_top/g_m2.idx_reg[0]_rep_n_0                                                 |    152 | FDRE        |
++-----------------------------------------------------------------------------------------------------+--------+-------------+
+
+

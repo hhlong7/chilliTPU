@@ -71,6 +71,83 @@ MEASURED = Vivado after place and route (fpga/build.tcl). ESTIMATED = Yosys befo
 | dnn_core_ROWS14_COLS14 | 20,743 (38.99%) | 13,759 (12.93%) | 56 (40.36%) | 4 (1.82%) | -2.460 |
 | dnn_core_ROWS8_COLS8 | 7,808 (14.68%) | 5,305 (4.99%) | 34 (24.29%) | 4 (1.82%) | -2.460 |
 
+## Vivado detail: synthesis vs implementation
+
+MEASURED = Vivado's counts and static timing analysis. Synthesis timing has no placement or routing (an optimistic preview); implementation is after routing. Fmax is ESTIMATED: 1 / (period - WNS). WPWS = worst pulse width slack (clock/BRAM/DSP minimum pulse widths).
+
+| Design | Stage | MEASURED LUT | MEASURED FF | MEASURED BRAM | MEASURED DSP | MEASURED slices | MEASURED WNS (ns) | MEASURED TNS (ns) | MEASURED WHS (ns) | MEASURED THS (ns) | MEASURED WPWS (ns) | ESTIMATED Fmax (MHz) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| m2 | synth | 17,372 (32.65%) | 14,069 (13.22%) | 50 (35.36%) | 4 (1.82%) | - | 9.184 | 0.000 | 0.045 | 0.000 | 9.020 | 92.5 |
+| m2 | impl | 17,271 (32.46%) | 13,966 (13.13%) | 50 (35.36%) | 4 (1.82%) | 5,820 (43.76%) | 2.839 | 0.000 | 0.016 | 0.000 | 9.020 | 58.3 |
+| paper | synth | 24,474 (46%) | 17,406 (16.36%) | 94 (67.14%) | 24 (10.91%) | - | 9.184 | 0.000 | 0.045 | 0.000 | 8.750 | 92.5 |
+| paper | impl | 24,095 (45.29%) | 17,303 (16.26%) | 94 (67.14%) | 24 (10.91%) | 8,540 (64.21%) | 3.670 | 0.000 | 0.007 | 0.000 | 8.750 | 61.2 |
+| ours | synth | 24,724 (46.47%) | 18,496 (17.38%) | 94 (67.14%) | 24 (10.91%) | - | 8.476 | 0.000 | 0.045 | 0.000 | 8.750 | 86.8 |
+| ours | impl | 24,346 (45.76%) | 18,393 (17.29%) | 94 (67.14%) | 24 (10.91%) | 8,602 (64.68%) | 3.484 | 0.000 | 0.008 | 0.000 | 8.750 | 60.5 |
+
+### Critical path (worst setup path after implementation)
+
+| Design | MEASURED slack (ns) | MEASURED requirement (ns) | MEASURED data path delay (ns) | MEASURED logic share | MEASURED logic levels | Cells on the path | Source -> destination |
+|---|---|---|---|---|---|---|---|
+| m2 | 2.839 | 20.000 | 16.139 | 4% | 1 | LUT1=1 | `rst_ps7_0_50M/U0/ACTIVE_LOW_PR_OUT_DFF[0].FDRE_PER_N/C` -> `u_core/u_datapath/array_core/row_loop[1].col_loop[7].pe_inst/w_active_reg[3]/R` |
+| paper | 3.670 | 20.000 | 15.830 | 6% | 2 | LUT3=1 LUT5=1 | `u_core/u_part/count_b_reg[2]_rep__0/C` -> `u_core/u_array/row_loop[11].col_loop[3].pe_inst/w_shadow_reg[3]/CE` |
+| ours | 3.484 | 20.000 | 15.698 | 5% | 2 | LUT3=1 LUT4=1 | `u_core/u_part/count_b_reg[2]_rep__0/C` -> `u_core/u_array/row_loop[0].col_loop[10].pe_inst/w_shadow_reg[5]/CE` |
+
+### Power after implementation (ESTIMATED, vectorless, at the build's FCLK)
+
+PS7 is the ARM side, present in every design. PL dynamic = dynamic - PS7: what the accelerator adds.
+
+| Design | ESTIMATED total (W) | ESTIMATED static (W) | ESTIMATED dynamic (W) | ESTIMATED PS7 (W) | ESTIMATED PL dynamic (W) | ESTIMATED clocks (W) | ESTIMATED signals (W) | ESTIMATED logic (W) | ESTIMATED BRAM (W) | ESTIMATED DSP (W) | Confidence |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| m2 | 1.591 | 0.143 | 1.448 | 1.399 | 0.049 | 0.017 | 0.013 | 0.010 | 0.007 | 0.002 | Medium |
+| paper | 1.769 | 0.153 | 1.617 | 1.399 | 0.218 | 0.031 | 0.077 | 0.065 | 0.034 | 0.011 | Medium |
+| ours | 1.774 | 0.153 | 1.621 | 1.399 | 0.222 | 0.029 | 0.081 | 0.070 | 0.030 | 0.012 | Medium |
+
+### Area and power per module: m2 core (after implementation)
+
+| Module | Instances | MEASURED LUT | MEASURED FF | MEASURED RAMB36 | MEASURED RAMB18 | MEASURED DSP | ESTIMATED power (W) |
+|---|---|---|---|---|---|---|---|
+| dnn_core (total) | 1 | 16,173 | 10,450 | 49 | 1 | 4 | 0.041 |
+| datapath | 1 | 15,463 | 10,276 | 49 | 1 | 4 | 0.040 |
+| tile_ctrl | 1 | 710 | 174 | 0 | 0 | 0 | - |
+
+### Area and power per module: paper core (after implementation)
+
+| Module | Instances | MEASURED LUT | MEASURED FF | MEASURED RAMB36 | MEASURED RAMB18 | MEASURED DSP | ESTIMATED power (W) |
+|---|---|---|---|---|---|---|---|
+| mt_core (total) | 1 | 23,018 | 13,826 | 90 | 8 | 24 | 0.209 |
+| systolic_array | 1 | 12,695 | 7,696 | 0 | 0 | 0 | 0.086 |
+| out_slice | 4 | 4,489 | 2,408 | 12 | 0 | 24 | 0.077 |
+| tenant_ctrl | 2 | 2,566 | 3,247 | 0 | 0 | 0 | 0.013 |
+| part_ctrl | 1 | 2,149 | 29 | 0 | 0 | 0 | 0.004 |
+| skew_buf | 2 | 1,033 | 384 | 0 | 0 | 0 | 0.003 |
+| mt_core own logic | 1 | 152 | 60 | 0 | 0 | 0 | - |
+| not attributed to a submodule (total - rows above) | - | - | 2 | 78 | 8 | - | - |
+
+### Area and power per module: ours core (after implementation)
+
+| Module | Instances | MEASURED LUT | MEASURED FF | MEASURED RAMB36 | MEASURED RAMB18 | MEASURED DSP | ESTIMATED power (W) |
+|---|---|---|---|---|---|---|---|
+| mt_core (total) | 1 | 23,214 | 14,407 | 90 | 8 | 24 | 0.213 |
+| systolic_array | 1 | 12,696 | 7,696 | 0 | 0 | 0 | 0.085 |
+| out_slice | 4 | 4,490 | 2,408 | 12 | 0 | 24 | 0.077 |
+| tenant_ctrl | 2 | 2,895 | 3,828 | 0 | 0 | 0 | 0.017 |
+| part_ctrl | 1 | 2,107 | 29 | 0 | 0 | 0 | 0.006 |
+| skew_buf | 2 | 1,033 | 384 | 0 | 0 | 0 | 0.004 |
+| mt_core own logic | 1 | 152 | 60 | 0 | 0 | 0 | - |
+| not attributed to a submodule (total - rows above) | - | - | 2 | 78 | 8 | - | - |
+
+### Efficiency: two LeNet-5 at once, batch 1 each
+
+Cycles are MEASURED on the board; LeNet-5 = 281,640 MACs per inference, 1 MAC = 2 ops. Peak = 144 PEs x 2 ops x FCLK. PE utilization = MACs / (cycles x 144). Energy and GOPS/W use the ESTIMATED power above.
+
+| Design | MEASURED cycles | MEASURED time (us) | MEASURED inferences/s | MEASURED GOPS | MEASURED MACs/cycle | MEASURED PE utilization | MEASURED GOPS per kLUT | ESTIMATED uJ/inference (total) | ESTIMATED uJ/inference (PL dynamic) | ESTIMATED GOPS/W (PL dynamic) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| m2 | 42,864 | 857.3 | 2,333 | 1.314 | 13.1 | 9.1% | 0.0761 | 682.0 | 21.00 | 26.82 |
+| paper | 30,216 | 604.3 | 3,310 | 1.864 | 18.6 | 12.9% | 0.0774 | 534.5 | 65.87 | 8.55 |
+| ours | 15,662 | 313.2 | 6,385 | 3.596 | 36.0 | 25.0% | 0.1477 | 277.8 | 34.77 | 16.20 |
+
+Peak at 50 MHz: 14.40 GOPS.
+
 ## Verification (MEASURED, simulation)
 
 | Testbench | Tests passed | Tests failed |

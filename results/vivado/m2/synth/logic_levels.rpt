@@ -1,0 +1,29 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2026 Advanced Micro Devices, Inc. All Rights Reserved.
+----------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2026.1 (win64) Build 6511674 Tue Jun 16 11:02:23 MDT 2026
+| Date         : Wed Dec  9 22:05:56 2026
+| Host         : L-Zenbook running 64-bit major release  (build 9200)
+| Command      : report_design_analysis -logic_level_distribution -file C:/Users/hhlon/Documents/chilliTPU/results/vivado/m2/synth/logic_levels.rpt
+| Design       : m2_bd_wrapper
+| Device       : xc7z020
+| Design State : Synthesized
+----------------------------------------------------------------------------------------------------------------------------------------------------
+
+Report Design Analysis
+
+Table of Contents
+-----------------
+1. Logic Level Distribution
+
+1. Logic Level Distribution
+---------------------------
+
++-----------------+-------------+-----+-----+----+----+----+----+----+
+| End Point Clock | Requirement |  10 |  11 | 12 | 13 | 14 | 15 | 20 |
++-----------------+-------------+-----+-----+----+----+----+----+----+
+| clk_fpga_0      | 20.000ns    | 432 | 528 |  1 |  2 |  5 |  2 | 30 |
++-----------------+-------------+-----+-----+----+----+----+----+----+
+* Columns represent the logic levels per end point clock
+** Distribution is for top worst 1000 paths
+
+
