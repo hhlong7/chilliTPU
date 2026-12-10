@@ -145,7 +145,22 @@ partitioning** vs 30,216 for the paper's (1.93x) and 42,864 one after the other 
 To compare, repeat steps 5, 6 and 8 with `paper` (30216 / 17131 cycles) and `m2` (42864 / 21432).
 A board that is already built and set up only needs step 8 (run window 1 first, then window 2).
 
-## 9. See what the network computed
+## 9. Collect the Vivado reports (area, timing, power)
+
+Once the three bitstreams are built (step 5), write every report of both stages, synthesis and
+implementation, into `results\vivado\<design>\{synth,impl}\`. It reopens the projects; no rebuild:
+
+```text
+vivado -mode batch -source scripts/vivado_reports.tcl -tclargs m2 paper ours
+```
+
+About 1-2 minutes per design; ends with `vivado_reports.tcl: PASS (m2, paper, ours)`. Per stage:
+utilization (flat and per module), timing summary (WNS, TNS, WHS, THS, WPWS), the 10 worst paths,
+logic-level distribution, control sets, high-fanout nets and power; implementation adds power per
+module, congestion, clock utilization, route status, DRC and methodology. Commit `results/vivado`;
+`make report` (Mac/Linux) turns them into tables and `results/vivado/summary.csv`.
+
+## 10. See what the network computed
 
 After the RESULT lines, the app prints every layer's output as read back from the chip
 (`DUMP ...` and `Y ...` lines, about 2.5 s), and the logger saves them in the same log. Then:

@@ -71,6 +71,10 @@ MEASURED = Vivado after place and route (fpga/build.tcl). ESTIMATED = Yosys befo
 | dnn_core_ROWS14_COLS14 | 20,743 (38.99%) | 13,759 (12.93%) | 56 (40.36%) | 4 (1.82%) | -2.460 |
 | dnn_core_ROWS8_COLS8 | 7,808 (14.68%) | 5,305 (4.99%) | 34 (24.29%) | 4 (1.82%) | -2.460 |
 
+## Vivado detail
+
+No stage reports yet: on the PC run `vivado -mode batch -source scripts/vivado_reports.tcl -tclargs m2 paper ours`, commit results/vivado, then `make report`.
+
 ## Verification (MEASURED, simulation)
 
 | Testbench | Tests passed | Tests failed |

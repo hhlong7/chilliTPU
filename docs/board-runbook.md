@@ -125,6 +125,7 @@ every read against the simulation (`fw/README.md`, "Fallback").
 ## 9. Collect and commit
 
 ```text
+vivado -mode batch -source scripts/vivado_reports.tcl -tclargs m2 paper ours
 bash scripts/collect_results.sh
 git add results/vivado results/board results/presynth
 git commit -m "Board results: m2, paper, ours"
