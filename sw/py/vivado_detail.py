@@ -104,9 +104,9 @@ def parse_power(path: Path) -> dict[str, float | str]:
 
 def _base_module(name: str) -> str:
     """mt_core__parameterized0 -> mt_core; m2_bd_dut_0_0_mt_top_wrap -> mt_top_wrap."""
-    name = re.sub(r"__parameterized\d+$", "", name)
     name = re.sub(r"^\w+?_bd_\w+?_\d+_\d+_", "", name)
-    return name
+    name = re.sub(r"_\d+$", "", name)          # Vivado numbers each copy: out_slice_0 -> out_slice
+    return re.sub(r"__parameterized\d+$", "", name)
 
 
 def parse_hier(path: Path, value_cols: dict[str, str]) -> list[dict]:
@@ -157,7 +157,10 @@ def core_modules(util_hier: Path, power_hier: Path | None) -> list[dict]:
     child_depth = min((r["depth"] for r in kids), default=None)
     groups: dict[str, dict] = {}
     for r in (r for r in kids if r["depth"] == child_depth):
-        g = groups.setdefault(r["module"] or r["instance"], {"module": r["module"] or r["instance"], "n": 0,
+        name = r["module"] or r["instance"]
+        if r["instance"].startswith("("):                    # the core's own cells, no submodule
+            name = f"{core['module']} own logic"
+        g = groups.setdefault(name, {"module": name, "n": 0,
                                                             **{k: 0.0 for k in HIER_UTIL.values()}, "W": None})
         g["n"] += 1
         for k in HIER_UTIL.values():
@@ -166,7 +169,14 @@ def core_modules(util_hier: Path, power_hier: Path | None) -> list[dict]:
             g["W"] = (g["W"] or 0.0) + power[r["instance"]]
     total = {"module": f"{core['module']} (total)", "n": 1, **{k: core.get(k, 0.0) for k in HIER_UTIL.values()},
              "W": power.get(core["instance"])}
-    return [total] + sorted(groups.values(), key=lambda g: -g["LUT"])
+    listed = sorted(groups.values(), key=lambda g: -g["LUT"])
+    rest = {k: total[k] - sum(g[k] for g in listed) for k in HIER_UTIL.values()}
+    # Vivado leaves some cells unattributed (here: the tenants' buffer BRAMs). Children can also add
+    # up to slightly more LUTs than their parent (shared LUTs counted per child): no negative counts.
+    rest = {k: (v if v > 0.5 else None) for k, v in rest.items()}
+    if any(v is not None for v in rest.values()):
+        listed.append({"module": "not attributed to a submodule (total - rows above)", "n": "-", **rest, "W": None})
+    return [total] + listed
 
 
 # ----------------------------------------------------------------------------- loading
@@ -298,8 +308,8 @@ def section(det: dict[str, dict], board: dict[tuple[str, str], dict]) -> list[st
                 "| Module | Instances | MEASURED LUT | MEASURED FF | MEASURED RAMB36 | MEASURED RAMB18 | MEASURED DSP "
                 "| ESTIMATED power (W) |", "|---|---|---|---|---|---|---|---|"]
         for g in mods:
-            out.append(f"| {g['module']} | {g['n']} | {g['LUT']:,.0f} | {g['FF']:,.0f} | {g['RAMB36']:g} | "
-                       f"{g['RAMB18']:g} | {g['DSP']:g} | {_f(g.get('W'))} |")
+            out.append(f"| {g['module']} | {g['n']} | {_f(g['LUT'], '{:,.0f}')} | {_f(g['FF'], '{:,.0f}')} | "
+                       f"{_f(g['RAMB36'], '{:g}')} | {_f(g['RAMB18'], '{:g}')} | {_f(g['DSP'], '{:g}')} | {_f(g.get('W'))} |")
 
     out += ["", "### Efficiency: two LeNet-5 at once, batch 1 each", "",
             f"Cycles are MEASURED on the board; LeNet-5 = {LENET_MACS:,} MACs per inference, 1 MAC = 2 ops. "
@@ -361,4 +371,5 @@ def write_csv(det: dict[str, dict], board: dict[tuple[str, str], dict], path: Pa
         w = csv.DictWriter(f, fieldnames=cols)
         w.writeheader()
         for r in rows:
-            w.writerow({k: ("" if r.get(k) is None else r.get(k)) for k in cols})
+            w.writerow({k: ("" if r.get(k) is None else round(r[k], 4) if isinstance(r[k], float) else r[k])
+                        for k in cols})

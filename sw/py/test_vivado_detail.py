@@ -71,7 +71,8 @@ HIER = textwrap.dedent("""\
     |           pe_inst            |                           pe |         80 |         80 |       0 |    0 |    60 |      0 |      0 |          0 |
     |         u_part               |                    part_ctrl |        300 |        300 |       0 |    0 |   200 |      0 |      0 |          0 |
     |         g_slice[0].u_slice   |       out_slice__parameterized0 |   1000 |       1000 |       0 |    0 |   800 |      2 |      1 |          6 |
-    |         g_slice[1].u_slice   |       out_slice__parameterized0 |   1000 |       1000 |       0 |    0 |   800 |      2 |      1 |          6 |
+    |         g_slice[1].u_slice   |       out_slice__parameterized0_3 | 1000 |       1000 |       0 |    0 |   800 |      2 |      1 |          6 |
+    |         (u_core)             |                      mt_core |        100 |        100 |       0 |    0 |   100 |      0 |      0 |          0 |
     |       u_regs                 |                    axil_regs |        500 |        500 |       0 |    0 |   400 |      0 |      0 |          0 |
     +------------------------------+------------------------------+------------+------------+---------+------+-------+--------+--------+------------+
     """)
@@ -148,7 +149,10 @@ class TestParsers(unittest.TestCase):
         self.assertEqual(mods[0]["module"], "mt_core (total)")
         self.assertEqual((mods[0]["LUT"], mods[0]["W"]), (22000, 0.4))
         by = {m["module"]: m for m in mods[1:]}
-        self.assertEqual(set(by), {"systolic_array", "part_ctrl", "out_slice"})   # pe is a grandchild
+        self.assertEqual(set(by), {"systolic_array", "part_ctrl", "out_slice", "mt_core own logic",
+                                   "not attributed to a submodule (total - rows above)"})   # pe is a grandchild
+        rest = by["not attributed to a submodule (total - rows above)"]
+        self.assertEqual((rest["LUT"], rest["RAMB36"], rest["DSP"]), (22000 - 14400, 86, 12))
         self.assertEqual((by["out_slice"]["n"], by["out_slice"]["LUT"], by["out_slice"]["DSP"]), (2, 2000, 12))
         self.assertAlmostEqual(by["out_slice"]["W"], 0.061)
         self.assertNotIn("axil_regs", by)                                     # outside the core
