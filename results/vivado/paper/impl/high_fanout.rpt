@@ -1,0 +1,42 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2026 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2026.1 (win64) Build 6511674 Tue Jun 16 11:02:23 MDT 2026
+| Date         : Wed Dec  9 22:09:03 2026
+| Host         : L-Zenbook running 64-bit major release  (build 9200)
+| Command      : report_high_fanout_nets -max_nets 20 -file C:/Users/hhlon/Documents/chilliTPU/results/vivado/paper/impl/high_fanout.rpt
+| Design       : paper_bd_wrapper
+| Device       : xc7z020
+| Design State : Routed
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+High Fan-out Nets Information
+
+1. Summary
+----------
+
++--------------------------------------------------------------------------------------------+--------+-------------+
+| Net Name                                                                                   | Fanout | Driver Type |
++--------------------------------------------------------------------------------------------+--------+-------------+
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_array/row_loop[7].col_loop[8].pe_inst/rst_n_0 |  11965 | LUT1        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/en_0                                     |   1566 | LUT5        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/en_1                                     |   1566 | LUT4        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/en_2                                     |   1566 | LUT5        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/en_3                                     |   1470 | LUT3        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/adv_1                                    |    478 | LUT3        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/adv_0                                    |    470 | LUT3        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/g_out[3].t                               |    457 | LUT3        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/g_out[1].t                               |    457 | LUT3        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/g_out[2].t                               |    457 | LUT3        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/w_load[2]                                |    288 | LUT6        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/w_swap[1]                                |    288 | LUT5        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/w_load[0]                                |    288 | LUT6        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/w_swap[0]                                |    288 | LUT6        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/w_swap[3]                                |    288 | LUT4        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/w_load[1]                                |    288 | LUT5        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/w_load[3]                                |    288 | LUT4        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.u_core/u_part/w_swap[2]                                |    288 | LUT6        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.g_t[0].pushed_reg[0]_232[1]                            |    244 | FDRE        |
+| paper_bd_i/dut_0/inst/u_mt_top/g_mt.g_t[0].pushed_reg[0][0]_rep_n_0                        |    244 | FDRE        |
++--------------------------------------------------------------------------------------------+--------+-------------+
+
+
